@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="掼蛋记分" />
+  <meta name="theme-color" content="#dc2626" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
+  <title>掼蛋记分牌</title>
+  <style>
+    /* 仅定义本地配色，不覆盖宿主主题 token */
+    :root {
+      --gd-red: #dc2626;
+      --gd-red-soft: rgba(220, 38, 38, 0.10);
+      --gd-red-border: rgba(220, 38, 38, 0.28);
+      --gd-blue: #2563eb;
+      --gd-blue-soft: rgba(37, 99, 235, 0.10);
+      --gd-blue-border: rgba(37, 99, 235, 0.28);
+      --gd-gold: #d97706;
+      --gd-gold-soft: rgba(217, 119, 6, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--background, #f4f5f7);
+      color: var(--foreground, #171717);
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif);
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: max(12px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 顶部控制栏 & 当前打几横幅 */
+    .topbar {
+      background: var(--card, #ffffff);
+      color: var(--card-foreground, #171717);
+      border: 1px solid var(--border, #e5e7eb);
+      border-radius: var(--radius, 16px);
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .active-rank-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .wild-card-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 68px;
+      height: 52px;
+      padding: 0 12px;
+      border-radius: 12px;
+      background: var(--gd-red-soft);
+      border: 1.5px solid var(--gd-red-border);
+      color: var(--gd-red);
+      font-weight: 800;
+      font-size: 24px;
+      letter-spacing: -0.5px;
+    }
+
+    .wild-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .wild-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .wild-sub {
+      font-size: 13px;
+      color: var(--muted-foreground, #6b7280);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--muted, #f3f4f6);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border, #e5e7eb);
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted-foreground, #6b7280);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 12px;
+      min-height: 36px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .seg button.active {
+      background: var(--card, #ffffff);
+      color: var(--foreground, #171717);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--secondary, #f3f4f6);
+      color: var(--secondary-foreground, #1f2937);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 11px;
+      min-height: 40px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.08s ease;
+    }
+
+    .pill-btn.on {
+      background: var(--gd-gold-soft);
+      border-color: rgba(217, 119, 6, 0.4);
+      color: var(--gd-gold);
+    }
+
+    .pill-btn:active, .action-btn:active, .mini-btn:active, .rank-chip:active {
+      transform: scale(0.96);
+    }
+
+    /* 胜利提示条 */
+    .victory-banner {
+      background: var(--gd-gold-soft);
+      border: 1.5px solid rgba(217, 119, 6, 0.45);
+      border-radius: var(--radius, 16px);
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .victory-text {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--gd-gold);
+    }
+
+    /* 双队主区域 */
+    .teams-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 680px) {
+      .teams-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .team-card {
+      background: var(--card, #ffffff);
+      color: var(--card-foreground, #171717);
+      border: 1.5px solid var(--border, #e5e7eb);
+      border-radius: var(--radius, 18px);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .team-card.team-0.is-dealer {
+      border-color: var(--gd-red);
+      box-shadow: 0 0 0 1px var(--gd-red-border);
+    }
+
+    .team-card.team-1.is-dealer {
+      border-color: var(--gd-blue);
+      box-shadow: 0 0 0 1px var(--gd-blue-border);
+    }
+
+    .team-card.flipped {
+      transform: rotate(180deg);
+    }
+
+    .team-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .team-name-btn {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 18px;
+      font-weight: 800;
+      padding: 4px 6px;
+      margin: -4px -6px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+    }
+
+    .team-name-btn:hover {
+      background: var(--accent, #f3f4f6);
+      color: var(--accent-foreground, #111827);
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .team-0 .dot { background: var(--gd-red); }
+    .team-1 .dot { background: var(--gd-blue); }
+
+    .team-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .win-badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--muted, #f3f4f6);
+      color: var(--muted-foreground, #4b5563);
+    }
+
+    .dealer-toggle {
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--secondary, #f3f4f6);
+      color: var(--muted-foreground, #6b7280);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      min-height: 34px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .team-0 .dealer-toggle.active {
+      background: var(--gd-red);
+      border-color: var(--gd-red);
+      color: #ffffff;
+    }
+
+    .team-1 .dealer-toggle.active {
+      background: var(--gd-blue);
+      border-color: var(--gd-blue);
+      color: #ffffff;
+    }
+
+    /* 中央大牌面显示 */
+    .rank-stage {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 0;
+    }
+
+    .mini-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--secondary, #f3f4f6);
+      color: var(--secondary-foreground, #111827);
+      font-size: 24px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .rank-card-face {
+      flex: 1;
+      min-height: 112px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border, #e5e7eb);
+      background: var(--muted, #f9fafb);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 8px;
+    }
+
+    .team-0.is-dealer .rank-card-face {
+      background: var(--gd-red-soft);
+      border-color: var(--gd-red-border);
+    }
+
+    .team-1.is-dealer .rank-card-face {
+      background: var(--gd-blue-soft);
+      border-color: var(--gd-blue-border);
+    }
+
+    .rank-big {
+      font-size: 56px;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+
+    .team-0 .rank-big { color: var(--gd-red); }
+    .team-1 .rank-big { color: var(--gd-blue); }
+
+    .rank-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground, #6b7280);
+    }
+
+    .a-fail-pill {
+      color: var(--gd-gold);
+      font-weight: 700;
+    }
+
+    /* 13级进度条 */
+    .rank-strip {
+      display: grid;
+      grid-template-columns: repeat(13, 1fr);
+      gap: 3px;
+    }
+
+    .rank-chip {
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--background, #f9fafb);
+      color: var(--muted-foreground, #6b7280);
+      font-size: 12px;
+      font-weight: 700;
+      height: 34px;
+      padding: 0;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .team-0 .rank-chip.passed {
+      background: var(--gd-red-soft);
+      color: var(--gd-red);
+      border-color: var(--gd-red-border);
+    }
+    .team-0 .rank-chip.current {
+      background: var(--gd-red);
+      color: #ffffff;
+      border-color: var(--gd-red);
+    }
+
+    .team-1 .rank-chip.passed {
+      background: var(--gd-blue-soft);
+      color: var(--gd-blue);
+      border-color: var(--gd-blue-border);
+    }
+    .team-1 .rank-chip.current {
+      background: var(--gd-blue);
+      color: #ffffff;
+      border-color: var(--gd-blue);
+    }
+
+    /* 赢牌快捷触控按钮 */
+    .win-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .action-btn {
+      min-height: 56px;
+      border-radius: 12px;
+      border: none;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.2;
+      padding: 6px 4px;
+      color: #ffffff;
+    }
+
+    .action-btn small {
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    .team-0 .action-btn.btn-3 { background: #b91c1c; }
+    .team-0 .action-btn.btn-2 { background: #dc2626; }
+    .team-0 .action-btn.btn-1 { background: #ef4444; }
+
+    .team-1 .action-btn.btn-3 { background: #1d4ed8; }
+    .team-1 .action-btn.btn-2 { background: #2563eb; }
+    .team-1 .action-btn.btn-1 { background: #3b82f6; }
+
+    /* 进贡提示与底部工具栏 */
+    .tribute-bar {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e5e7eb);
+      border-radius: var(--radius, 14px);
+      padding: 11px 14px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--foreground, #171717);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tribute-tag {
+      flex-shrink: 0;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--gd-gold-soft);
+      color: var(--gd-gold);
+    }
+
+    .footer-actions {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .foot-btn {
+      min-height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--card, #ffffff);
+      color: var(--foreground, #171717);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .foot-btn:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+
+    .foot-btn.primary {
+      background: var(--primary, #111827);
+      color: var(--primary-foreground, #ffffff);
+      border-color: transparent;
+    }
+
+    .foot-btn.danger {
+      color: var(--destructive, #dc2626);
+    }
+
+    /* 对局历史 */
+    .history-box {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e5e7eb);
+      border-radius: var(--radius, 14px);
+      padding: 12px 14px;
+    }
+
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted-foreground, #6b7280);
+      margin-bottom: 8px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .history-item {
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--muted, #f3f4f6);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .history-empty {
+      font-size: 13px;
+      color: var(--muted-foreground, #9ca3af);
+      text-align: center;
+      padding: 8px 0;
+    }
+
+    /* 队名编辑弹窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--popover, #ffffff);
+      color: var(--popover-foreground, #171717);
+      border: 1px solid var(--border, #e5e7eb);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .modal-input {
+      width: 100%;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1.5px solid var(--input, #d1d5db);
+      background: var(--background, #ffffff);
+      color: var(--foreground, #171717);
+      padding: 8px 12px;
+      font-size: 16px;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .modal-btns {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(16px);
+      background: var(--foreground, #171717);
+      color: var(--background, #ffffff);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 120;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 0.95;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 顶部当前主牌与设置 -->
+    <div class="topbar">
+      <div class="active-rank-box">
+        <div class="wild-card-badge" id="wildBadge">♥2</div>
+        <div class="wild-meta">
+          <div class="wild-title" id="wildTitle">首局开打 · 2 为主牌</div>
+          <div class="wild-sub" id="wildSub">逢人配：红桃 2 ｜ 尚未分出庄家</div>
+        </div>
+      </div>
+      <div class="controls-row">
+        <div class="seg" role="group" aria-label="人数模式">
+          <button type="button" id="mode4Btn" class="active">4人 2v2</button>
+          <button type="button" id="mode2Btn">2人 1v1</button>
+        </div>
+        <button type="button" class="pill-btn on" id="strictABtn" title="须己方坐庄打A赢才过A，打A连败3次退回2">严格过A</button>
+        <button type="button" class="pill-btn" id="flipBtn" title="iPad放桌中间时翻转上方卡片">面对面</button>
+        <button type="button" class="pill-btn" id="wakeBtn" title="尝试保持屏幕常亮">常亮</button>
+      </div>
+    </div>
+
+    <!-- 过A胜利提示 -->
+    <div class="victory-banner" id="victoryBanner" style="display:none;">
+      <div class="victory-text" id="victoryText"></div>
+      <button type="button" class="foot-btn primary" id="nextMatchBtn" style="padding:0 16px;min-height:40px;">开始下一轮 (保留胜场)</button>
+    </div>
+
+    <!-- 红蓝双方计分卡 -->
+    <div class="teams-grid" id="teamsGrid"></div>
+
+    <!-- 进贡提示 -->
+    <div class="tribute-bar">
+      <span class="tribute-tag">进贡提醒</span>
+      <span id="tributeText">首局随机或抓特定牌先出，无进贡。</span>
+    </div>
+
+    <!-- 底部操作按钮 -->
+    <div class="footer-actions">
+      <button type="button" class="foot-btn primary" id="undoBtn" disabled>撤销上一步</button>
+      <button type="button" class="foot-btn" id="newRoundBtn">新开一轮</button>
+      <button type="button" class="foot-btn danger" id="resetAllBtn">全部清零</button>
+    </div>
+
+    <!-- 对局记录 -->
+    <div class="history-box">
+      <div class="history-head">
+        <span>本轮记录</span>
+        <span id="roundCount">共 0 局</span>
+      </div>
+      <div class="history-list" id="historyList">
+        <div class="history-empty">点击上方赢牌按钮即可自动记级</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 改名弹窗 -->
+  <div class="modal-backdrop" id="nameModal">
+    <div class="modal-card">
+      <div class="modal-title" id="modalTitle">修改名称</div>
+      <input type="text" class="modal-input" id="nameInput" maxlength="14" placeholder="输入队名或玩家名" />
+      <div class="modal-btns">
+        <button type="button" class="pill-btn" id="cancelNameBtn">取消</button>
+        <button type="button" class="pill-btn on" id="saveNameBtn">保存</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const LEVELS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+      const STORAGE_KEY = 'guandan_scoreboard_v1';
+
+      function defaultState() {
+        return {
+          mode: '4p',
+          strictA: true,
+          flipOpp: false,
+          dealer: null, // 0 | 1 | null
+          winner: null, // 0 | 1 | null
+          tribute: '首局随机或抓特定牌先出，无进贡。',
+          teams: [
+            { name: '红方 (我方)', levelIdx: 0, wins: 0, aFails: 0 },
+            { name: '蓝方 (对方)', levelIdx: 0, wins: 0, aFails: 0 }
+          ],
+          history: [],
+          undoStack: []
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.teams) || parsed.teams.length !== 2) return defaultState();
+          return Object.assign(defaultState(), parsed);
+        } catch (e) {
+          return defaultState();
+        }
+      }
+
+      let state = loadState();
+      let editingTeamIdx = null;
+      let wakeLock = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function cloneSnapshot() {
+        return JSON.stringify({
+          dealer: state.dealer,
+          winner: state.winner,
+          tribute: state.tribute,
+          teams: state.teams,
+          history: state.history
+        });
+      }
+
+      function pushUndo() {
+        state.undoStack.push(cloneSnapshot());
+        if (state.undoStack.length > 40) state.undoStack.shift();
+      }
+
+      function recordWin(teamIdx, delta, label) {
+        if (state.winner !== null) return;
+        pushUndo();
+
+        const winTeam = state.teams[teamIdx];
+        const oppIdx = teamIdx === 0 ? 1 : 0;
+        const oppTeam = state.teams[oppIdx];
+        const prevRank = LEVELS[winTeam.levelIdx];
+        const wasDealer = state.dealer === teamIdx || state.dealer === null;
+
+        let extraNote = '';
+        let passedA = false;
+
+        // 对方原本在坐庄打A却输了
+        if (state.dealer === oppIdx && oppTeam.levelIdx === 12 && state.strictA) {
+          oppTeam.aFails += 1;
+          if (oppTeam.aFails >= 3) {
+            oppTeam.levelIdx = 0;
+            oppTeam.aFails = 0;
+            extraNote = `（${oppTeam.name}打A连败3次退回2）`;
+          } else {
+            extraNote = `（${oppTeam.name}打A失败 ${oppTeam.aFails}/3）`;
+          }
+        }
+
+        // 己方原本就是 A 级
+        if (winTeam.levelIdx === 12) {
+          if (!state.strictA || wasDealer) {
+            passedA = true;
+            winTeam.wins += 1;
+            winTeam.aFails = 0;
+            state.winner = teamIdx;
+          } else {
+            // 严格过A但本局不是己方坐庄：先抢回打A庄位
+            state.dealer = teamIdx;
+            extraNote += `（抢回打A庄位，再赢一局过A）`;
+          }
+        } else {
+          // 正常升级：停在 A，不能直接跳过 A
+          const nextIdx = Math.min(12, winTeam.levelIdx + delta);
+          winTeam.levelIdx = nextIdx;
+          state.dealer = teamIdx;
+        }
+
+        const nextRank = LEVELS[winTeam.levelIdx];
+        const roundNo = state.history.length + 1;
+
+        if (passedA) {
+          state.history.unshift({
+            no: roundNo,
+            text: `${winTeam.name} ${label} → 过 A 获胜！${extraNote}`
+          });
+          state.tribute = `🎉 ${winTeam.name} 已成功过 A！点击「开始下一轮」重置级数并保留大比分。`;
+        } else {
+          const rankChange = prevRank === nextRank ? `保持 ${nextRank}` : `${prevRank} → ${nextRank}`;
+          state.history.unshift({
+            no: roundNo,
+            text: `${winTeam.name} ${label}（${rankChange}）${extraNote}`
+          });
+          state.tribute = buildTributeText(teamIdx, delta);
+        }
+
+        saveState();
+        render();
+      }
+
+      function buildTributeText(winIdx, delta) {
+        const opp = state.teams[winIdx === 0 ? 1 : 0].name;
+        const win = state.teams[winIdx].name;
+        if (state.mode === '4p') {
+          if (delta === 3) return `「${opp}」双下：两家各向「${win}」进贡1张最大非配牌（抓双大王抗贡）。`;
+          return `「${opp}」末家向「${win}」头家进贡1张最大非配牌（抓双大王抗贡）。`;
+        } else {
+          if (delta === 3) return `「${opp}」大败：向「${win}」进贡2张（或约定1张）最大非配牌（双大王抗贡）。`;
+          return `「${opp}」向「${win}」进贡1张最大非配牌（双大王抗贡）。`;
+        }
+      }
+
+      function nudgeLevel(teamIdx, step) {
+        pushUndo();
+        const t = state.teams[teamIdx];
+        t.levelIdx = Math.max(0, Math.min(12, t.levelIdx + step));
+        if (t.levelIdx < 12) t.aFails = 0;
+        if (state.winner !== null) state.winner = null;
+        saveState();
+        render();
+      }
+
+      function setLevelDirect(teamIdx, idx) {
+        if (state.teams[teamIdx].levelIdx === idx) return;
+        pushUndo();
+        state.teams[teamIdx].levelIdx = idx;
+        if (idx < 12) state.teams[teamIdx].aFails = 0;
+        if (state.winner !== null) state.winner = null;
+        saveState();
+        render();
+      }
+
+      function toggleDealer(teamIdx) {
+        pushUndo();
+        state.dealer = teamIdx;
+        saveState();
+        render();
+      }
+
+      function undo() {
+        if (!state.undoStack.length) return;
+        const snap = JSON.parse(state.undoStack.pop());
+        state.dealer = snap.dealer;
+        state.winner = snap.winner;
+        state.tribute = snap.tribute;
+        state.teams = snap.teams;
+        state.history = snap.history;
+        saveState();
+        render();
+      }
+
+      function startNextRound(keepWins) {
+        pushUndo();
+        state.dealer = null;
+        state.winner = null;
+        state.tribute = '新一轮开打，首局无进贡。';
+        state.history = [];
+        state.teams.forEach((t) => {
+          t.levelIdx = 0;
+          t.aFails = 0;
+          if (!keepWins) t.wins = 0;
+        });
+        if (!keepWins) state.undoStack = [];
+        saveState();
+        render();
+      }
+
+      function switchMode(mode) {
+        if (state.mode === mode) return;
+        state.mode = mode;
+        if (mode === '2p' && state.teams[0].name === '红方 (我方)') {
+          state.teams[0].name = '玩家 A (红)';
+          state.teams[1].name = '玩家 B (蓝)';
+        } else if (mode === '4p' && state.teams[0].name === '玩家 A (红)') {
+          state.teams[0].name = '红方 (我方)';
+          state.teams[1].name = '蓝方 (对方)';
+        }
+        saveState();
+        render();
+      }
+
+      function openNameModal(teamIdx) {
+        editingTeamIdx = teamIdx;
+        const modal = document.getElementById('nameModal');
+        const input = document.getElementById('nameInput');
+        document.getElementById('modalTitle').textContent = `修改名称`;
+        input.value = state.teams[teamIdx].name;
+        modal.classList.add('open');
+        setTimeout(() => input.focus(), 50);
+      }
+
+      function closeNameModal() {
+        editingTeamIdx = null;
+        document.getElementById('nameModal').classList.remove('open');
+      }
+
+      function saveNameModal() {
+        if (editingTeamIdx === null) return;
+        const val = document.getElementById('nameInput').value.trim();
+        if (val) {
+          state.teams[editingTeamIdx].name = val;
+          saveState();
+          render();
+        }
+        closeNameModal();
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      }
+
+      async function toggleWakeLock() {
+        const btn = document.getElementById('wakeBtn');
+        if (!('wakeLock' in navigator)) {
+          showToast('当前环境不支持防熄屏，可在系统设置调长锁定时间');
+          return;
+        }
+        if (wakeLock) {
+          try { await wakeLock.release(); } catch (e) {}
+          wakeLock = null;
+          btn.classList.remove('on');
+          showToast('已关闭屏幕常亮');
+          return;
+        }
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          btn.classList.add('on');
+          showToast('已开启屏幕常亮');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            btn.classList.remove('on');
+          });
+        } catch (e) {
+          showToast('未能开启常亮（可能受低电量模式或嵌入视图限制）');
+        }
+      }
+
+      function render() {
+        // 顶部主牌显示
+        const dealerIdx = state.dealer;
+        const activeRank = dealerIdx !== null ? LEVELS[state.teams[dealerIdx].levelIdx] : LEVELS[state.teams[0].levelIdx];
+        document.getElementById('wildBadge').textContent = `♥${activeRank}`;
+        if (dealerIdx === null) {
+          document.getElementById('wildTitle').textContent = `首局开打 · 主牌 ${activeRank}`;
+          document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ 点击任意队伍赢牌开始`;
+        } else {
+          const dTeam = state.teams[dealerIdx];
+          document.getElementById('wildTitle').textContent = `${dTeam.name} 坐庄打 ${activeRank}`;
+          document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ ${state.strictA ? '严格过A' : '休闲过A'}`;
+        }
+
+        // 模式与开关按钮状态
+        document.getElementById('mode4Btn').classList.toggle('active', state.mode === '4p');
+        document.getElementById('mode2Btn').classList.toggle('active', state.mode === '2p');
+        document.getElementById('strictABtn').classList.toggle('on', state.strictA);
+        document.getElementById('flipBtn').classList.toggle('on', state.flipOpp);
+
+        // 胜利横幅
+        const vBanner = document.getElementById('victoryBanner');
+        if (state.winner !== null) {
+          vBanner.style.display = 'flex';
+          document.getElementById('victoryText').textContent = `🏆 ${state.teams[state.winner].name} 成功过 A，拿下本轮胜利！`;
+        } else {
+          vBanner.style.display = 'none';
+        }
+
+        // 队伍卡片
+        const grid = document.getElementById('teamsGrid');
+        grid.innerHTML = '';
+
+        const btnLabels = state.mode === '4p'
+          ? [
+              { delta: 3, title: '双下', sub: '升3级' },
+              { delta: 2, title: '1 + 3', sub: '升2级' },
+              { delta: 1, title: '1 + 4', sub: '升1级' }
+            ]
+          : [
+              { delta: 3, title: '大胜', sub: '升3级' },
+              { delta: 2, title: '中胜', sub: '升2级' },
+              { delta: 1, title: '小胜', sub: '升1级' }
+            ];
+
+        state.teams.forEach((team, idx) => {
+          const isDealer = state.dealer === idx;
+          const card = document.createElement('div');
+          card.className = `team-card team-${idx}${isDealer ? ' is-dealer' : ''}${idx === 0 && state.flipOpp ? ' flipped' : ''}`;
+
+          const rank = LEVELS[team.levelIdx];
+          const aFailHtml = (team.levelIdx === 12 && state.strictA)
+            ? `<span class="a-fail-pill"> · 打A失败 ${team.aFails}/3</span>`
+            : '';
+
+          card.innerHTML = `
+            <div class="team-head">
+              <button type="button" class="team-name-btn" data-rename="${idx}">
+                <span class="dot"></span>
+                <span>${escapeHtml(team.name)}</span>
+              </button>
+              <div class="team-badges">
+                <span class="win-badge">胜 ${team.wins} 轮</span>
+                <button type="button" class="dealer-toggle${isDealer ? ' active' : ''}" data-dealer="${idx}">
+                  ${isDealer ? '★ 坐庄' : '设为庄'}
+                </button>
+              </div>
+            </div>
+
+            <div class="rank-stage">
+              <button type="button" class="mini-btn" data-nudge="${idx}:-1" aria-label="降一级">−</button>
+              <div class="rank-card-face">
+                <div class="rank-big">${rank}</div>
+                <div class="rank-sub">当前打 ${rank}${isDealer ? '（本局主牌）' : ''}${aFailHtml}</div>
+              </div>
+              <button type="button" class="mini-btn" data-nudge="${idx}:1" aria-label="升一级">+</button>
+            </div>
+
+            <div class="rank-strip">
+              ${LEVELS.map((lv, lIdx) => {
+                const cls = lIdx === team.levelIdx ? 'current' : (lIdx < team.levelIdx ? 'passed' : '');
+                return `<button type="button" class="rank-chip ${cls}" data-jump="${idx}:${lIdx}">${lv}</button>`;
+              }).join('')}
+            </div>
+
+            <div class="win-actions">
+              ${btnLabels.map((b) => `
+                <button type="button" class="action-btn btn-${b.delta}" data-win="${idx}:${b.delta}:${b.title}">
+                  <span>${b.title}</span>
+                  <small>${b.sub}</small>
+                </button>
+              `).join('')}
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        // 进贡 & 底部按钮
+        document.getElementById('tributeText').textContent = state.tribute;
+        const undoBtn = document.getElementById('undoBtn');
+        undoBtn.disabled = state.undoStack.length === 0;
+        undoBtn.textContent = state.undoStack.length ? `撤销上一步 (${state.undoStack.length})` : '撤销上一步';
+
+        // 历史记录
+        document.getElementById('roundCount').textContent = `共 ${state.history.length} 局`;
+        const hList = document.getElementById('historyList');
+        if (!state.history.length) {
+          hList.innerHTML = '<div class="history-empty">点击上方赢牌按钮即可自动记级</div>';
+        } else {
+          hList.innerHTML = state.history.map((item) => `
+            <div class="history-item">
+              <span>#${item.no} ${escapeHtml(item.text)}</span>
+            </div>
+          `).join('');
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // 事件委托，触控响应迅速
+      document.getElementById('teamsGrid').addEventListener('click', (e) => {
+        const winBtn = e.target.closest('[data-win]');
+        if (winBtn) {
+          const [tIdx, delta, label] = winBtn.dataset.win.split(':');
+          recordWin(Number(tIdx), Number(delta), label);
+          return;
+        }
+        const nudgeBtn = e.target.closest('[data-nudge]');
+        if (nudgeBtn) {
+          const [tIdx, step] = nudgeBtn.dataset.nudge.split(':');
+          nudgeLevel(Number(tIdx), Number(step));
+          return;
+        }
+        const jumpBtn = e.target.closest('[data-jump]');
+        if (jumpBtn) {
+          const [tIdx, lIdx] = jumpBtn.dataset.jump.split(':');
+          setLevelDirect(Number(tIdx), Number(lIdx));
+          return;
+        }
+        const dealerBtn = e.target.closest('[data-dealer]');
+        if (dealerBtn) {
+          toggleDealer(Number(dealerBtn.dataset.dealer));
+          return;
+        }
+        const renameBtn = e.target.closest('[data-rename]');
+        if (renameBtn) {
+          openNameModal(Number(renameBtn.dataset.rename));
+        }
+      });
+
+      document.getElementById('mode4Btn').addEventListener('click', () => switchMode('4p'));
+      document.getElementById('mode2Btn').addEventListener('click', () => switchMode('2p'));
+      document.getElementById('strictABtn').addEventListener('click', () => {
+        state.strictA = !state.strictA;
+        saveState();
+        render();
+      });
+      document.getElementById('flipBtn').addEventListener('click', () => {
+        state.flipOpp = !state.flipOpp;
+        saveState();
+        render();
+      });
+      document.getElementById('wakeBtn').addEventListener('click', toggleWakeLock);
+
+      document.getElementById('undoBtn').addEventListener('click', undo);
+      document.getElementById('nextMatchBtn').addEventListener('click', () => startNextRound(true));
+
+      function armTwoTap(btn, defaultLabel, confirmLabel, onConfirm) {
+        let armed = false;
+        let timer = null;
+        btn.addEventListener('click', () => {
+          if (!armed) {
+            armed = true;
+            btn.textContent = confirmLabel;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              armed = false;
+              btn.textContent = defaultLabel;
+            }, 3000);
+          } else {
+            armed = false;
+            clearTimeout(timer);
+            btn.textContent = defaultLabel;
+            onConfirm();
+          }
+        });
+      }
+
+      armTwoTap(document.getElementById('newRoundBtn'), '新开一轮', '再点确认', () => {
+        startNextRound(true);
+        showToast('已新开一轮，大比分保留');
+      });
+      armTwoTap(document.getElementById('resetAllBtn'), '全部清零', '确认清零?', () => {
+        startNextRound(false);
+        showToast('已全部清零');
+      });
+
+      document.getElementById('cancelNameBtn').addEventListener('click', closeNameModal);
+      document.getElementById('saveNameBtn').addEventListener('click', saveNameModal);
+      document.getElementById('nameInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveNameModal();
+      });
+      document.getElementById('nameModal').addEventListener('click', (e) => {
+        if (e.target.id === 'nameModal') closeNameModal();
+      });
+
+      render();
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
