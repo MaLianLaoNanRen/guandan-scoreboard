@@ -219,32 +219,94 @@
       transform: rotate(180deg);
     }
 
+    .team-card.dragging {
+      transition: none !important;
+      z-index: 40;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+      opacity: 0.96;
+    }
+
+    .team-card.drop-target {
+      border-style: dashed;
+      border-color: var(--gd-gold) !important;
+      background: var(--gd-gold-soft);
+    }
+
     .team-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+      touch-action: none;
+    }
+
+    .team-head-left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .drag-handle {
+      border: 1px solid var(--border, #e5e7eb);
+      background: var(--muted, #f3f4f6);
+      color: var(--muted-foreground, #6b7280);
+      width: 36px;
+      height: 38px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+      padding: 0;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+      background: var(--accent, #e5e7eb);
     }
 
     .team-name-btn {
       border: none;
       background: transparent;
       color: inherit;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 800;
       padding: 4px 6px;
-      margin: -4px -6px;
       border-radius: 8px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       min-height: 40px;
+      min-width: 0;
+      flex-wrap: wrap;
     }
 
     .team-name-btn:hover {
       background: var(--accent, #f3f4f6);
       color: var(--accent-foreground, #111827);
+    }
+
+    .note-pill {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted-foreground, #4b5563);
+      background: var(--muted, #f3f4f6);
+      border: 1px dashed var(--border, #d1d5db);
+      border-radius: 7px;
+      padding: 2px 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .edit-pen {
+      font-size: 11px;
+      opacity: 0.75;
     }
 
     .dot {
@@ -679,8 +741,8 @@
   <!-- 改名弹窗 -->
   <div class="modal-backdrop" id="nameModal">
     <div class="modal-card">
-      <div class="modal-title" id="modalTitle">修改名称</div>
-      <input type="text" class="modal-input" id="nameInput" maxlength="14" placeholder="输入队名或玩家名" />
+      <div class="modal-title" id="modalTitle">修改括号内文字</div>
+      <input type="text" class="modal-input" id="nameInput" maxlength="16" placeholder="例如：我方 / 张三&李四（留空隐藏括号）" />
       <div class="modal-btns">
         <button type="button" class="pill-btn" id="cancelNameBtn">取消</button>
         <button type="button" class="pill-btn on" id="saveNameBtn">保存</button>
@@ -694,20 +756,49 @@
       const LEVELS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
       const STORAGE_KEY = 'guandan_scoreboard_v1';
 
+      function teamName(team) {
+        return team.note ? `${team.label} (${team.note})` : team.label;
+      }
+
       function defaultState() {
         return {
           mode: '4p',
           strictA: true,
           flipOpp: false,
+          order: [0, 1],
           dealer: null, // 0 | 1 | null
           winner: null, // 0 | 1 | null
           tribute: '首局随机或抓特定牌先出，无进贡。',
           teams: [
-            { name: '红方 (我方)', levelIdx: 0, wins: 0, aFails: 0 },
-            { name: '蓝方 (对方)', levelIdx: 0, wins: 0, aFails: 0 }
+            { label: '红方', note: '我方', levelIdx: 0, wins: 0, aFails: 0 },
+            { label: '蓝方', note: '对方', levelIdx: 0, wins: 0, aFails: 0 }
           ],
           history: [],
           undoStack: []
+        };
+      }
+
+      function migrateTeam(t, idx) {
+        const defLabel = idx === 0 ? '红方' : '蓝方';
+        const defNote = idx === 0 ? '我方' : '对方';
+        if (typeof t.label === 'string' && typeof t.note === 'string') return t;
+        let note = defNote;
+        if (typeof t.name === 'string') {
+          const m = t.name.match(/\(([^)]*)\)/);
+          if (t.name.startsWith('玩家')) {
+            note = t.name.replace(/\s*\([^)]*\)\s*/, '').trim();
+          } else if (m) {
+            note = m[1].trim();
+          } else if (t.name.trim()) {
+            note = t.name.trim();
+          }
+        }
+        return {
+          label: defLabel,
+          note: note,
+          levelIdx: Number(t.levelIdx) || 0,
+          wins: Number(t.wins) || 0,
+          aFails: Number(t.aFails) || 0
         };
       }
 
@@ -717,7 +808,13 @@
           if (!raw) return defaultState();
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.teams) || parsed.teams.length !== 2) return defaultState();
-          return Object.assign(defaultState(), parsed);
+          const merged = Object.assign(defaultState(), parsed);
+          merged.teams = merged.teams.map((t, idx) => migrateTeam(t, idx));
+          if (!Array.isArray(merged.order) || merged.order.length !== 2 ||
+              !merged.order.includes(0) || !merged.order.includes(1)) {
+            merged.order = [0, 1];
+          }
+          return merged;
         } catch (e) {
           return defaultState();
         }
@@ -767,9 +864,9 @@
           if (oppTeam.aFails >= 3) {
             oppTeam.levelIdx = 0;
             oppTeam.aFails = 0;
-            extraNote = `（${oppTeam.name}打A连败3次退回2）`;
+            extraNote = `（${teamName(oppTeam)}打A连败3次退回2）`;
           } else {
-            extraNote = `（${oppTeam.name}打A失败 ${oppTeam.aFails}/3）`;
+            extraNote = `（${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3）`;
           }
         }
 
@@ -798,14 +895,14 @@
         if (passedA) {
           state.history.unshift({
             no: roundNo,
-            text: `${winTeam.name} ${label} → 过 A 获胜！${extraNote}`
+            text: `${teamName(winTeam)} ${label} → 过 A 获胜！${extraNote}`
           });
-          state.tribute = `🎉 ${winTeam.name} 已成功过 A！点击「开始下一轮」重置级数并保留大比分。`;
+          state.tribute = `🎉 ${teamName(winTeam)} 已成功过 A！点击「开始下一轮」重置级数并保留大比分。`;
         } else {
           const rankChange = prevRank === nextRank ? `保持 ${nextRank}` : `${prevRank} → ${nextRank}`;
           state.history.unshift({
             no: roundNo,
-            text: `${winTeam.name} ${label}（${rankChange}）${extraNote}`
+            text: `${teamName(winTeam)} ${label}（${rankChange}）${extraNote}`
           });
           state.tribute = buildTributeText(teamIdx, delta);
         }
@@ -815,8 +912,8 @@
       }
 
       function buildTributeText(winIdx, delta) {
-        const opp = state.teams[winIdx === 0 ? 1 : 0].name;
-        const win = state.teams[winIdx].name;
+        const opp = teamName(state.teams[winIdx === 0 ? 1 : 0]);
+        const win = teamName(state.teams[winIdx]);
         if (state.mode === '4p') {
           if (delta === 3) return `「${opp}」双下：两家各向「${win}」进贡1张最大非配牌（抓双大王抗贡）。`;
           return `「${opp}」末家向「${win}」头家进贡1张最大非配牌（抓双大王抗贡）。`;
@@ -859,7 +956,7 @@
         state.dealer = snap.dealer;
         state.winner = snap.winner;
         state.tribute = snap.tribute;
-        state.teams = snap.teams;
+        state.teams = snap.teams.map((t, idx) => migrateTeam(t, idx));
         state.history = snap.history;
         saveState();
         render();
@@ -884,12 +981,12 @@
       function switchMode(mode) {
         if (state.mode === mode) return;
         state.mode = mode;
-        if (mode === '2p' && state.teams[0].name === '红方 (我方)') {
-          state.teams[0].name = '玩家 A (红)';
-          state.teams[1].name = '玩家 B (蓝)';
-        } else if (mode === '4p' && state.teams[0].name === '玩家 A (红)') {
-          state.teams[0].name = '红方 (我方)';
-          state.teams[1].name = '蓝方 (对方)';
+        if (mode === '2p' && state.teams[0].note === '我方' && state.teams[1].note === '对方') {
+          state.teams[0].note = '玩家 A';
+          state.teams[1].note = '玩家 B';
+        } else if (mode === '4p' && state.teams[0].note === '玩家 A' && state.teams[1].note === '玩家 B') {
+          state.teams[0].note = '我方';
+          state.teams[1].note = '对方';
         }
         saveState();
         render();
@@ -899,10 +996,13 @@
         editingTeamIdx = teamIdx;
         const modal = document.getElementById('nameModal');
         const input = document.getElementById('nameInput');
-        document.getElementById('modalTitle').textContent = `修改名称`;
-        input.value = state.teams[teamIdx].name;
+        document.getElementById('modalTitle').textContent = `修改「${state.teams[teamIdx].label}」括号内文字`;
+        input.value = state.teams[teamIdx].note;
         modal.classList.add('open');
-        setTimeout(() => input.focus(), 50);
+        setTimeout(() => {
+          input.focus();
+          input.select();
+        }, 50);
       }
 
       function closeNameModal() {
@@ -913,11 +1013,9 @@
       function saveNameModal() {
         if (editingTeamIdx === null) return;
         const val = document.getElementById('nameInput').value.trim();
-        if (val) {
-          state.teams[editingTeamIdx].name = val;
-          saveState();
-          render();
-        }
+        state.teams[editingTeamIdx].note = val;
+        saveState();
+        render();
         closeNameModal();
       }
 
@@ -959,14 +1057,14 @@
       function render() {
         // 顶部主牌显示
         const dealerIdx = state.dealer;
-        const activeRank = dealerIdx !== null ? LEVELS[state.teams[dealerIdx].levelIdx] : LEVELS[state.teams[0].levelIdx];
+        const activeRank = dealerIdx !== null ? LEVELS[state.teams[dealerIdx].levelIdx] : LEVELS[state.teams[state.order[0]].levelIdx];
         document.getElementById('wildBadge').textContent = `♥${activeRank}`;
         if (dealerIdx === null) {
           document.getElementById('wildTitle').textContent = `首局开打 · 主牌 ${activeRank}`;
-          document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ 点击任意队伍赢牌开始`;
+          document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ 按住 ⋮⋮ 可拖动互换位置`;
         } else {
           const dTeam = state.teams[dealerIdx];
-          document.getElementById('wildTitle').textContent = `${dTeam.name} 坐庄打 ${activeRank}`;
+          document.getElementById('wildTitle').textContent = `${teamName(dTeam)} 坐庄打 ${activeRank}`;
           document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ ${state.strictA ? '严格过A' : '休闲过A'}`;
         }
 
@@ -980,12 +1078,12 @@
         const vBanner = document.getElementById('victoryBanner');
         if (state.winner !== null) {
           vBanner.style.display = 'flex';
-          document.getElementById('victoryText').textContent = `🏆 ${state.teams[state.winner].name} 成功过 A，拿下本轮胜利！`;
+          document.getElementById('victoryText').textContent = `🏆 ${teamName(state.teams[state.winner])} 成功过 A，拿下本轮胜利！`;
         } else {
           vBanner.style.display = 'none';
         }
 
-        // 队伍卡片
+        // 队伍卡片（按 state.order 渲染）
         const grid = document.getElementById('teamsGrid');
         grid.innerHTML = '';
 
@@ -1001,22 +1099,39 @@
               { delta: 1, title: '小胜', sub: '升1级' }
             ];
 
-        state.teams.forEach((team, idx) => {
+        state.order.forEach((idx, pos) => {
+          const team = state.teams[idx];
           const isDealer = state.dealer === idx;
+          const isFlipped = pos === 0 && state.flipOpp;
           const card = document.createElement('div');
-          card.className = `team-card team-${idx}${isDealer ? ' is-dealer' : ''}${idx === 0 && state.flipOpp ? ' flipped' : ''}`;
+          card.className = `team-card team-${idx}${isDealer ? ' is-dealer' : ''}${isFlipped ? ' flipped' : ''}`;
+          card.dataset.teamIdx = String(idx);
+          card.dataset.flipped = isFlipped ? '1' : '0';
 
           const rank = LEVELS[team.levelIdx];
           const aFailHtml = (team.levelIdx === 12 && state.strictA)
             ? `<span class="a-fail-pill"> · 打A失败 ${team.aFails}/3</span>`
             : '';
+          const noteHtml = team.note
+            ? `<span class="note-pill">(${escapeHtml(team.note)})<span class="edit-pen">✎</span></span>`
+            : `<span class="note-pill">备注<span class="edit-pen">✎</span></span>`;
 
           card.innerHTML = `
             <div class="team-head">
-              <button type="button" class="team-name-btn" data-rename="${idx}">
-                <span class="dot"></span>
-                <span>${escapeHtml(team.name)}</span>
-              </button>
+              <div class="team-head-left">
+                <button type="button" class="drag-handle" data-drag-handle="${idx}" aria-label="拖动换位" title="按住拖动换位">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/>
+                    <circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/>
+                    <circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/>
+                  </svg>
+                </button>
+                <button type="button" class="team-name-btn" data-rename="${idx}">
+                  <span class="dot"></span>
+                  <span>${escapeHtml(team.label)}</span>
+                  ${noteHtml}
+                </button>
+              </div>
               <div class="team-badges">
                 <span class="win-badge">胜 ${team.wins} 轮</span>
                 <button type="button" class="dealer-toggle${isDealer ? ' active' : ''}" data-dealer="${idx}">
@@ -1081,8 +1196,83 @@
           .replace(/"/g, '&quot;');
       }
 
+      // 触控 + 鼠标拖拽换位（Pointer Events，兼容 iPhone/iPad Safari 与桌面端）
+      let dragSession = null;
+      const gridEl = document.getElementById('teamsGrid');
+
+      gridEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const handle = e.target.closest('[data-drag-handle]');
+        const headBlank = !e.target.closest('button') && e.target.closest('.team-head');
+        const trigger = handle || headBlank;
+        if (!trigger) return;
+
+        const card = trigger.closest('.team-card');
+        if (!card) return;
+        const cards = Array.from(gridEl.querySelectorAll('.team-card'));
+        const otherCard = cards.find((c) => c !== card);
+        if (!otherCard) return;
+
+        e.preventDefault();
+        const captureTarget = trigger;
+        try { captureTarget.setPointerCapture(e.pointerId); } catch (err) {}
+
+        const cardRect = card.getBoundingClientRect();
+        const otherRect = otherCard.getBoundingClientRect();
+        dragSession = {
+          pointerId: e.pointerId,
+          captureTarget,
+          card,
+          otherCard,
+          isFlipped: card.dataset.flipped === '1',
+          startX: e.clientX,
+          startY: e.clientY,
+          selfCenterX: cardRect.left + cardRect.width / 2,
+          selfCenterY: cardRect.top + cardRect.height / 2,
+          otherCenterX: otherRect.left + otherRect.width / 2,
+          otherCenterY: otherRect.top + otherRect.height / 2,
+          willSwap: false
+        };
+        card.classList.add('dragging');
+      });
+
+      gridEl.addEventListener('pointermove', (e) => {
+        if (!dragSession || e.pointerId !== dragSession.pointerId) return;
+        const dx = e.clientX - dragSession.startX;
+        const dy = e.clientY - dragSession.startY;
+        const rot = dragSession.isFlipped ? ' rotate(180deg)' : '';
+        dragSession.card.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.02)${rot}`;
+
+        const curX = dragSession.selfCenterX + dx;
+        const curY = dragSession.selfCenterY + dy;
+        const distOther = Math.hypot(curX - dragSession.otherCenterX, curY - dragSession.otherCenterY);
+        const distSelf = Math.hypot(curX - dragSession.selfCenterX, curY - dragSession.selfCenterY);
+        dragSession.willSwap = distOther < distSelf;
+        dragSession.otherCard.classList.toggle('drop-target', dragSession.willSwap);
+      });
+
+      function endDrag(e) {
+        if (!dragSession || e.pointerId !== dragSession.pointerId) return;
+        const { card, otherCard, willSwap, captureTarget, pointerId } = dragSession;
+        dragSession = null;
+        try { captureTarget.releasePointerCapture(pointerId); } catch (err) {}
+        card.classList.remove('dragging');
+        otherCard.classList.remove('drop-target');
+        card.style.transform = '';
+
+        if (willSwap) {
+          state.order = [state.order[1], state.order[0]];
+          saveState();
+          render();
+          showToast('已互换位置');
+        }
+      }
+
+      gridEl.addEventListener('pointerup', endDrag);
+      gridEl.addEventListener('pointercancel', endDrag);
+
       // 事件委托，触控响应迅速
-      document.getElementById('teamsGrid').addEventListener('click', (e) => {
+      gridEl.addEventListener('click', (e) => {
         const winBtn = e.target.closest('[data-win]');
         if (winBtn) {
           const [tIdx, delta, label] = winBtn.dataset.win.split(':');
