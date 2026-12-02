@@ -506,10 +506,11 @@
     }
 
     .action-btn small {
-      font-size: 11px;
+      font-size: clamp(10px, 2.7vw, 11.5px);
       font-weight: 600;
-      opacity: 0.9;
+      opacity: 0.92;
       margin-top: 2px;
+      white-space: nowrap;
     }
 
     .team-0 .action-btn.btn-3 { background: #b91c1c; }
@@ -576,10 +577,9 @@
       color: var(--destructive, #dc2626);
     }
 
-    /* 对局历史 */
+    /* 对局历史：固定高度窗口内部滚动，不随记录增多撑大 */
     .history-box {
-      flex: 1 1 auto;
-      min-height: 120px;
+      flex: 0 0 auto;
       background: var(--card, #ffffff);
       border: 1px solid var(--border, #e5e7eb);
       border-radius: var(--radius, 14px);
@@ -600,13 +600,33 @@
     }
 
     .history-list {
-      flex: 1 1 auto;
-      min-height: 60px;
+      height: 170px;
+      flex: 0 0 170px;
       display: flex;
       flex-direction: column;
       gap: 6px;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
+    }
+
+    @media (min-width: 680px) and (min-height: 680px) {
+      body {
+        height: 100%;
+      }
+      .app {
+        height: 100%;
+        flex: 1 1 0;
+      }
+      .history-box {
+        flex: 1 1 0;
+        min-height: 150px;
+        overflow: hidden;
+      }
+      .history-list {
+        height: auto;
+        flex: 1 1 0;
+        min-height: 0;
+      }
     }
 
     .history-item {
@@ -1149,9 +1169,9 @@
               { delta: 1, title: '头游+末游', sub: '升1级' }
             ]
           : [
-              { delta: 3, title: '大胜', sub: '升3级' },
-              { delta: 2, title: '中胜', sub: '升2级' },
-              { delta: 1, title: '小胜', sub: '升1级' }
+              { delta: 3, title: '大胜', cards: '剩≥14张', sub: '剩≥14张·升3级' },
+              { delta: 2, title: '中胜', cards: '剩7-13张', sub: '剩7-13张·升2级' },
+              { delta: 1, title: '小胜', cards: '剩1-6张', sub: '剩1-6张·升1级' }
             ];
 
         state.order.forEach((idx, pos) => {
@@ -1171,14 +1191,15 @@
           const willHoldDealer = state.dealer === idx || state.dealer === null;
           const cardBtns = btnLabels.map((b) => {
             let subText = b.sub;
+            const prefix = b.cards ? `${b.cards}·` : '';
             if (isStrictAHere) {
               if (state.mode === '4p' && b.delta === 1) {
                 subText = '不可过A';
               } else {
-                subText = willHoldDealer ? '过A获胜' : '抢回庄位';
+                subText = willHoldDealer ? `${prefix}${b.cards ? '过A' : '过A获胜'}` : `${prefix}${b.cards ? '抢庄' : '抢回庄位'}`;
               }
             } else if (team.levelIdx === 12 && !state.strictA) {
-              subText = '过A获胜';
+              subText = `${prefix}${b.cards ? '过A' : '过A获胜'}`;
             }
             return { ...b, sub: subText };
           });
