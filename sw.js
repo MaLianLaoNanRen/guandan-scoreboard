@@ -1,4 +1,4 @@
-const CACHE_NAME = 'guandan-scoreboard-v4';
+const CACHE_NAME = 'guandan-scoreboard-v5';
 const ASSETS = [
   './',
   './index.html',

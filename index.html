@@ -881,8 +881,9 @@
         let extraNote = '';
         let passedA = false;
         let toastMsg = '';
+        let blocked14 = false;
 
-        // 只要对手当前在打A级且输掉本局，就累计打A失败次数（不再受上一局庄家归属限制）
+        // 对手当前在 A 级且本局输掉：在严格过A模式下累计未过A次数（连输3次退回2）
         if (oppTeam.levelIdx === 12 && state.strictA) {
           oppTeam.aFails += 1;
           if (oppTeam.aFails >= 3) {
@@ -897,16 +898,39 @@
 
         // 己方原本就是 A 级
         if (winTeam.levelIdx === 12) {
-          if (!state.strictA || wasDealer) {
+          if (!state.strictA) {
+            passedA = true;
+            winTeam.wins += 1;
+            winTeam.aFails = 0;
+            state.winner = teamIdx;
+          } else if (state.mode === '4p' && delta === 1) {
+            // 竞技规则：4人局打A获 1+4（头游+末游）不能过A
+            blocked14 = true;
+            state.dealer = teamIdx;
+            if (wasDealer) {
+              winTeam.aFails += 1;
+              if (winTeam.aFails >= 3) {
+                winTeam.levelIdx = 0;
+                winTeam.aFails = 0;
+                extraNote += `（1+4不可过A，连续3次未过退回2）`;
+                toastMsg = `${teamName(winTeam)} 连续3次未过A，已退回打 2`;
+              } else {
+                extraNote += `（1+4不可过A，失败 ${winTeam.aFails}/3）`;
+                toastMsg = `打A时 1+4 不可过A，下局继续打 A`;
+              }
+            } else {
+              extraNote += `（1+4不可过A，抢回打A庄位）`;
+            }
+          } else if (wasDealer) {
             passedA = true;
             winTeam.wins += 1;
             winTeam.aFails = 0;
             state.winner = teamIdx;
           } else {
-            // 严格过A但本局不是己方坐庄：先抢回打A庄位，并清零连败计数
+            // 严格过A但本局打的是对方级牌：先抢回打A庄位
             winTeam.aFails = 0;
             state.dealer = teamIdx;
-            extraNote += `（抢回打A庄位，再赢一局过A）`;
+            extraNote += `（抢回打A庄位，下局打A再赢过关）`;
           }
         } else {
           // 正常升级：停在 A，不能直接跳过 A
@@ -930,7 +954,7 @@
             no: roundNo,
             text: `${teamName(winTeam)} ${label}（${rankChange}）${extraNote}`
           });
-          state.tribute = buildTributeText(teamIdx, delta);
+          state.tribute = buildTributeText(teamIdx, delta, blocked14);
         }
 
         saveState();
@@ -938,15 +962,18 @@
         if (toastMsg) showToast(toastMsg);
       }
 
-      function buildTributeText(winIdx, delta) {
+      function buildTributeText(winIdx, delta, blocked14) {
         const opp = teamName(state.teams[winIdx === 0 ? 1 : 0]);
         const win = teamName(state.teams[winIdx]);
         if (state.mode === '4p') {
-          if (delta === 3) return `「${win}」双上（${opp}双下）：两家各向「${win}」进贡1张最大非配牌（抓双大王抗贡）。`;
-          return `「${opp}」末家向「${win}」头家进贡1张最大非配牌（抓双大王抗贡）。`;
+          if (delta === 3) {
+            return `「${win}」双上（${opp}双下）：各进贡1张最大非配牌（头游收大、二游收小），各还1张 ≤10 的牌（全>10还最小）；进贡大者先出（同大由头游下家出）；合抓双大王抗贡，由头游先出。`;
+          }
+          const prefix = blocked14 ? `本局 1+4 未过A；` : '';
+          return `${prefix}「${opp}」单下：末游向「${win}」头游进贡1张最大非配牌，头游还1张 ≤10 的牌（全>10还最小）；末游先出；末游本人抓双大王抗贡，由头游先出。`;
         } else {
-          if (delta === 3) return `「${opp}」大败：向「${win}」进贡2张（或约定1张）最大非配牌（双大王抗贡）。`;
-          return `「${opp}」向「${win}」进贡1张最大非配牌（双大王抗贡）。`;
+          if (delta === 3) return `「${opp}」大败：向「${win}」进贡2张（或约定1张）最大非配牌并还 ≤10 的牌；进贡方先出（双大王抗贡则赢家先出）。`;
+          return `「${opp}」向「${win}」进贡1张最大非配牌并还 ≤10 的牌；进贡方先出（双大王抗贡则赢家先出）。`;
         }
       }
 
@@ -1137,8 +1164,23 @@
 
           const rank = LEVELS[team.levelIdx];
           const aFailHtml = (team.levelIdx === 12 && state.strictA)
-            ? `<span class="a-fail-pill"> · 打A失败 ${team.aFails}/3</span>`
+            ? `<span class="a-fail-pill"> · A${team.aFails + 1} (失败${team.aFails}/3)</span>`
             : '';
+          const isStrictAHere = team.levelIdx === 12 && state.strictA;
+          const willHoldDealer = state.dealer === idx || state.dealer === null;
+          const cardBtns = btnLabels.map((b) => {
+            let subText = b.sub;
+            if (isStrictAHere) {
+              if (state.mode === '4p' && b.delta === 1) {
+                subText = '不可过A';
+              } else {
+                subText = willHoldDealer ? '过A获胜' : '抢回庄位';
+              }
+            } else if (team.levelIdx === 12 && !state.strictA) {
+              subText = '过A获胜';
+            }
+            return { ...b, sub: subText };
+          });
           const noteHtml = team.note
             ? `<span class="note-pill">(${escapeHtml(team.note)})<span class="edit-pen">✎</span></span>`
             : `<span class="note-pill">备注<span class="edit-pen">✎</span></span>`;
@@ -1184,7 +1226,7 @@
             </div>
 
             <div class="win-actions">
-              ${btnLabels.map((b) => `
+              ${cardBtns.map((b) => `
                 <button type="button" class="action-btn btn-${b.delta}" data-win="${idx}:${b.delta}:${b.title}">
                   <span>${b.title}</span>
                   <small>${b.sub}</small>
