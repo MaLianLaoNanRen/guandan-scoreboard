@@ -857,14 +857,16 @@
 
         let extraNote = '';
         let passedA = false;
+        let toastMsg = '';
 
-        // 对方原本在坐庄打A却输了
-        if (state.dealer === oppIdx && oppTeam.levelIdx === 12 && state.strictA) {
+        // 只要对手当前在打A级且输掉本局，就累计打A失败次数（不再受上一局庄家归属限制）
+        if (oppTeam.levelIdx === 12 && state.strictA) {
           oppTeam.aFails += 1;
           if (oppTeam.aFails >= 3) {
             oppTeam.levelIdx = 0;
             oppTeam.aFails = 0;
             extraNote = `（${teamName(oppTeam)}打A连败3次退回2）`;
+            toastMsg = `${teamName(oppTeam)} 打A连败3次，已退回打 2`;
           } else {
             extraNote = `（${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3）`;
           }
@@ -878,7 +880,8 @@
             winTeam.aFails = 0;
             state.winner = teamIdx;
           } else {
-            // 严格过A但本局不是己方坐庄：先抢回打A庄位
+            // 严格过A但本局不是己方坐庄：先抢回打A庄位，并清零连败计数
+            winTeam.aFails = 0;
             state.dealer = teamIdx;
             extraNote += `（抢回打A庄位，再赢一局过A）`;
           }
@@ -909,6 +912,7 @@
 
         saveState();
         render();
+        if (toastMsg) showToast(toastMsg);
       }
 
       function buildTributeText(winIdx, delta) {
