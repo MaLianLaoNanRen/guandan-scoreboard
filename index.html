@@ -631,13 +631,55 @@
 
     .history-item {
       font-size: 13px;
-      padding: 6px 10px;
-      border-radius: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
       background: var(--muted, #f3f4f6);
+      border-left: 4px solid var(--border, #d1d5db);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .history-item.team-0 {
+      border-left-color: var(--gd-red);
+      background: var(--gd-red-soft);
+    }
+
+    .history-item.team-1 {
+      border-left-color: var(--gd-blue);
+      background: var(--gd-blue-soft);
+    }
+
+    .history-item.pass-a {
+      border-left-color: var(--gd-gold);
+      background: var(--gd-gold-soft);
+      font-weight: 700;
+    }
+
+    .h-main {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .h-no {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted-foreground, #6b7280);
+    }
+
+    .h-tag {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e5e7eb);
+      white-space: nowrap;
       flex-shrink: 0;
     }
 
@@ -910,10 +952,10 @@
           if (oppTeam.aFails >= 3) {
             oppTeam.levelIdx = 0;
             oppTeam.aFails = 0;
-            extraNote = `（${teamName(oppTeam)}打A连败3次退回2）`;
+            extraNote = ` · 💥 ${teamName(oppTeam)}打A连败3次退回2`;
             toastMsg = `${teamName(oppTeam)} 打A连败3次，已退回打 2`;
           } else {
-            extraNote = `（${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3）`;
+            extraNote = ` · ⚠️ ${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3`;
           }
         }
 
@@ -933,14 +975,14 @@
               if (winTeam.aFails >= 3) {
                 winTeam.levelIdx = 0;
                 winTeam.aFails = 0;
-                extraNote += `（头游+末游不可过A，连续3次未过退回2）`;
+                extraNote += ` · 💥 头游+末游不可过A，连败3次退回2`;
                 toastMsg = `${teamName(winTeam)} 连续3次未过A，已退回打 2`;
               } else {
-                extraNote += `（头游+末游不可过A，失败 ${winTeam.aFails}/3）`;
+                extraNote += ` · ⚠️ 头游+末游不可过A (${winTeam.aFails}/3)`;
                 toastMsg = `打A时头游+末游不可过A，下局继续打 A`;
               }
             } else {
-              extraNote += `（头游+末游不可过A，抢回打A庄位）`;
+              extraNote += ` · 🎯 头游+末游不可过A，抢回打A庄位`;
             }
           } else if (wasDealer) {
             passedA = true;
@@ -951,7 +993,7 @@
             // 严格过A但本局打的是对方级牌：先抢回打A庄位
             winTeam.aFails = 0;
             state.dealer = teamIdx;
-            extraNote += `（抢回打A庄位，下局打A再赢过关）`;
+            extraNote += ` · 🎯 抢回打A庄位，下局打A再赢过关`;
           }
         } else {
           // 正常升级：停在 A，不能直接跳过 A
@@ -962,18 +1004,26 @@
 
         const nextRank = LEVELS[winTeam.levelIdx];
         const roundNo = state.history.length + 1;
+        const teamDot = teamIdx === 0 ? '🔴' : '🔵';
+        const deltaEmoji = delta === 3 ? '🚀' : (delta === 2 ? '⚡' : '👍');
 
         if (passedA) {
           state.history.unshift({
             no: roundNo,
-            text: `${teamName(winTeam)} ${label} → 过 A 获胜！${extraNote}`
+            teamIdx,
+            passedA: true,
+            badge: '🏆 过A获胜',
+            text: `${teamDot} ${teamName(winTeam)} ${deltaEmoji}${label}${extraNote}`
           });
           state.tribute = `🎉 ${teamName(winTeam)} 已成功过 A！点击「开始下一轮」重置级数并保留大比分。`;
         } else {
           const rankChange = prevRank === nextRank ? `保持 ${nextRank}` : `${prevRank} → ${nextRank}`;
           state.history.unshift({
             no: roundNo,
-            text: `${teamName(winTeam)} ${label}（${rankChange}）${extraNote}`
+            teamIdx,
+            passedA: false,
+            badge: rankChange,
+            text: `${teamDot} ${teamName(winTeam)} ${deltaEmoji}${label}${extraNote}`
           });
           state.tribute = buildTributeText(teamIdx, delta, blocked14);
         }
@@ -1271,11 +1321,21 @@
         if (!state.history.length) {
           hList.innerHTML = '<div class="history-empty">点击上方赢牌按钮即可自动记级</div>';
         } else {
-          hList.innerHTML = state.history.map((item) => `
-            <div class="history-item">
-              <span>#${item.no} ${escapeHtml(item.text)}</span>
-            </div>
-          `).join('');
+          hList.innerHTML = state.history.map((item) => {
+            const tIdx = typeof item.teamIdx === 'number'
+              ? item.teamIdx
+              : (item.text && item.text.includes('红方') ? 0 : (item.text && item.text.includes('蓝方') ? 1 : -1));
+            const teamCls = tIdx === 0 ? ' team-0' : (tIdx === 1 ? ' team-1' : '');
+            const passCls = item.passedA || (item.text && item.text.includes('过 A 获胜')) ? ' pass-a' : '';
+            const prefixDot = typeof item.teamIdx === 'number' ? '' : (tIdx === 0 ? '🔴 ' : (tIdx === 1 ? '🔵 ' : ''));
+            const badgeHtml = item.badge ? `<span class="h-tag">${escapeHtml(item.badge)}</span>` : '';
+            return `
+              <div class="history-item${teamCls}${passCls}">
+                <span class="h-main"><span class="h-no">#${item.no}</span><span>${prefixDot}${escapeHtml(item.text)}</span></span>
+                ${badgeHtml}
+              </div>
+            `;
+          }).join('');
         }
       }
 
