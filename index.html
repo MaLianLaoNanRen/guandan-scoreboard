@@ -227,10 +227,6 @@
       box-shadow: 0 0 0 1px var(--gd-blue-border);
     }
 
-    .team-card.flipped {
-      transform: rotate(180deg);
-    }
-
     .team-card.dragging {
       transition: none !important;
       z-index: 40;
@@ -785,7 +781,6 @@
           <button type="button" id="mode2Btn">2人 1v1</button>
         </div>
         <button type="button" class="pill-btn on" id="strictABtn" title="须己方坐庄打A赢才过A，打A连败3次退回2">严格过A</button>
-        <button type="button" class="pill-btn" id="flipBtn" title="iPad放桌中间时翻转上方卡片">面对面</button>
         <button type="button" class="pill-btn" id="wakeBtn" title="尝试保持屏幕常亮">常亮</button>
         <button type="button" class="pill-btn" id="refreshBtn" title="检查更新并刷新页面">🔄 刷新</button>
       </div>
@@ -851,7 +846,6 @@
         return {
           mode: '4p',
           strictA: true,
-          flipOpp: false,
           order: [0, 1],
           dealer: null, // 0 | 1 | null
           winner: null, // 0 | 1 | null
@@ -1198,7 +1192,6 @@
         document.getElementById('mode4Btn').classList.toggle('active', state.mode === '4p');
         document.getElementById('mode2Btn').classList.toggle('active', state.mode === '2p');
         document.getElementById('strictABtn').classList.toggle('on', state.strictA);
-        document.getElementById('flipBtn').classList.toggle('on', state.flipOpp);
 
         // 胜利横幅
         const vBanner = document.getElementById('victoryBanner');
@@ -1225,14 +1218,12 @@
               { delta: 1, title: '小胜', cards: '剩1-6张', sub: '剩1-6张·升1级' }
             ];
 
-        state.order.forEach((idx, pos) => {
+        state.order.forEach((idx) => {
           const team = state.teams[idx];
           const isDealer = state.dealer === idx;
-          const isFlipped = pos === 0 && state.flipOpp;
           const card = document.createElement('div');
-          card.className = `team-card team-${idx}${isDealer ? ' is-dealer' : ''}${isFlipped ? ' flipped' : ''}`;
+          card.className = `team-card team-${idx}${isDealer ? ' is-dealer' : ''}`;
           card.dataset.teamIdx = String(idx);
-          card.dataset.flipped = isFlipped ? '1' : '0';
 
           const rank = LEVELS[team.levelIdx];
           const aFailHtml = (team.levelIdx === 12 && state.strictA)
@@ -1376,7 +1367,6 @@
           captureTarget,
           card,
           otherCard,
-          isFlipped: card.dataset.flipped === '1',
           startX: e.clientX,
           startY: e.clientY,
           selfCenterX: cardRect.left + cardRect.width / 2,
@@ -1392,8 +1382,7 @@
         if (!dragSession || e.pointerId !== dragSession.pointerId) return;
         const dx = e.clientX - dragSession.startX;
         const dy = e.clientY - dragSession.startY;
-        const rot = dragSession.isFlipped ? ' rotate(180deg)' : '';
-        dragSession.card.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.02)${rot}`;
+        dragSession.card.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.02)`;
 
         const curX = dragSession.selfCenterX + dx;
         const curY = dragSession.selfCenterY + dy;
@@ -1458,11 +1447,6 @@
       document.getElementById('mode2Btn').addEventListener('click', () => switchMode('2p'));
       document.getElementById('strictABtn').addEventListener('click', () => {
         state.strictA = !state.strictA;
-        saveState();
-        render();
-      });
-      document.getElementById('flipBtn').addEventListener('click', () => {
-        state.flipOpp = !state.flipOpp;
         saveState();
         render();
       });
