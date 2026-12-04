@@ -668,6 +668,14 @@
       color: var(--muted-foreground, #6b7280);
     }
 
+    .h-time {
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground, #6b7280);
+      opacity: 0.85;
+    }
+
     .h-tag {
       font-size: 12px;
       font-weight: 700;
@@ -1001,10 +1009,14 @@
         const roundNo = state.history.length + 1;
         const teamDot = teamIdx === 0 ? '🔴' : '🔵';
         const deltaEmoji = delta === 3 ? '🚀' : (delta === 2 ? '⚡' : '👍');
+        const now = new Date();
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const timeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
 
         if (passedA) {
           state.history.unshift({
             no: roundNo,
+            time: timeStr,
             teamIdx,
             passedA: true,
             badge: '🏆 过A获胜',
@@ -1015,6 +1027,7 @@
           const rankChange = prevRank === nextRank ? `保持 ${nextRank}` : `${prevRank} → ${nextRank}`;
           state.history.unshift({
             no: roundNo,
+            time: timeStr,
             teamIdx,
             passedA: false,
             badge: rankChange,
@@ -1320,10 +1333,11 @@
             const teamCls = tIdx === 0 ? ' team-0' : (tIdx === 1 ? ' team-1' : '');
             const passCls = item.passedA || (item.text && item.text.includes('过 A 获胜')) ? ' pass-a' : '';
             const prefixDot = typeof item.teamIdx === 'number' ? '' : (tIdx === 0 ? '🔴 ' : (tIdx === 1 ? '🔵 ' : ''));
+            const timeHtml = item.time ? `<span class="h-time">${escapeHtml(item.time)}</span>` : '';
             const badgeHtml = item.badge ? `<span class="h-tag">${escapeHtml(item.badge)}</span>` : '';
             return `
               <div class="history-item${teamCls}${passCls}">
-                <span class="h-main"><span class="h-no">#${item.no}</span><span>${prefixDot}${escapeHtml(item.text)}</span></span>
+                <span class="h-main"><span class="h-no">#${item.no}</span>${timeHtml}<span>${prefixDot}${escapeHtml(item.text)}</span></span>
                 ${badgeHtml}
               </div>
             `;
