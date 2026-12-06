@@ -90,12 +90,15 @@
       padding: 0 12px;
       border-radius: 12px;
       background: var(--gd-red-soft);
-      border: 1.5px solid var(--gd-red-border);
+      border: 1.5px solid var(--border, #e5e7eb);
       color: var(--gd-red);
       font-weight: 800;
       font-size: 24px;
       letter-spacing: -0.5px;
     }
+
+    .wild-card-badge[data-dealer-side="red"] { border-color: var(--gd-red); }
+    .wild-card-badge[data-dealer-side="blue"] { border-color: var(--gd-blue); }
 
     .wild-meta {
       display: flex;
@@ -1151,7 +1154,9 @@
         // 顶部主牌显示
         const dealerIdx = state.dealer;
         const activeRank = dealerIdx !== null ? LEVELS[state.teams[dealerIdx].levelIdx] : LEVELS[state.teams[state.order[0]].levelIdx];
-        document.getElementById('wildBadge').textContent = `♥${activeRank}`;
+        const wildBadge = document.getElementById('wildBadge');
+        wildBadge.textContent = `♥${activeRank}`;
+        wildBadge.dataset.dealerSide = dealerIdx === 0 ? 'red' : dealerIdx === 1 ? 'blue' : 'none';
         if (dealerIdx === null) {
           document.getElementById('wildTitle').textContent = `首局开打 · 主牌 ${activeRank}`;
           document.getElementById('wildSub').textContent = `逢人配：红桃 ${activeRank} ｜ 按住 ⋮⋮ 可拖动互换位置`;
