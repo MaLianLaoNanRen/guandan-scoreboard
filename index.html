@@ -168,7 +168,7 @@
       color: var(--gd-gold);
     }
 
-    .pill-btn:active, .action-btn:active, .mini-btn:active, .rank-chip:active {
+    .pill-btn:active, .action-btn:active, .rank-chip:active {
       transform: scale(0.96);
     }
 
@@ -341,25 +341,22 @@
       color: var(--muted-foreground, #4b5563);
     }
 
-    .dealer-toggle {
-      border: 1px solid var(--border, #e5e7eb);
-      background: var(--secondary, #f3f4f6);
-      color: var(--muted-foreground, #6b7280);
+    .dealer-badge {
+      display: inline-flex;
+      align-items: center;
       font-size: 12px;
       font-weight: 700;
       padding: 6px 10px;
-      min-height: 34px;
       border-radius: 999px;
-      cursor: pointer;
     }
 
-    .team-0 .dealer-toggle.active {
+    .team-0 .dealer-badge {
       background: var(--gd-red);
       border-color: var(--gd-red);
       color: #ffffff;
     }
 
-    .team-1 .dealer-toggle.active {
+    .team-1 .dealer-badge {
       background: var(--gd-blue);
       border-color: var(--gd-blue);
       color: #ffffff;
@@ -372,22 +369,6 @@
       justify-content: space-between;
       gap: 10px;
       padding: 6px 0;
-    }
-
-    .mini-btn {
-      width: 54px;
-      height: 54px;
-      border-radius: 14px;
-      border: 1px solid var(--border, #e5e7eb);
-      background: var(--secondary, #f3f4f6);
-      color: var(--secondary-foreground, #111827);
-      font-size: 24px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
     }
 
     .rank-card-face {
@@ -1051,16 +1032,6 @@
         }
       }
 
-      function nudgeLevel(teamIdx, step) {
-        pushUndo();
-        const t = state.teams[teamIdx];
-        t.levelIdx = Math.max(0, Math.min(12, t.levelIdx + step));
-        if (t.levelIdx < 12) t.aFails2p = t.aFails4p = 0;
-        if (state.winner !== null) state.winner = null;
-        saveState();
-        render();
-      }
-
       function setLevelDirect(teamIdx, idx) {
         if (state.teams[teamIdx].levelIdx === idx) return;
         pushUndo();
@@ -1071,12 +1042,6 @@
         render();
       }
 
-      function toggleDealer(teamIdx) {
-        pushUndo();
-        state.dealer = teamIdx;
-        saveState();
-        render();
-      }
 
       function undo() {
         if (!state.undoStack.length) return;
@@ -1278,19 +1243,15 @@
               </div>
               <div class="team-badges">
                 <span class="win-badge">胜 ${team.wins} 轮</span>
-                <button type="button" class="dealer-toggle${isDealer ? ' active' : ''}" data-dealer="${idx}">
-                  ${isDealer ? '★ 坐庄' : '设为庄'}
-                </button>
+                ${isDealer ? '<span class="dealer-badge">★ 坐庄</span>' : ''}
               </div>
             </div>
 
             <div class="rank-stage">
-              <button type="button" class="mini-btn" data-nudge="${idx}:-1" aria-label="降一级">−</button>
               <div class="rank-card-face">
                 <div class="rank-big">${rank}</div>
                 <div class="rank-sub">当前打 ${rank}${isDealer ? '（本局主牌）' : ''}${aFailHtml}</div>
               </div>
-              <button type="button" class="mini-btn" data-nudge="${idx}:1" aria-label="升一级">+</button>
             </div>
 
             <div class="rank-strip">
@@ -1432,21 +1393,10 @@
           recordWin(Number(tIdx), Number(delta), label);
           return;
         }
-        const nudgeBtn = e.target.closest('[data-nudge]');
-        if (nudgeBtn) {
-          const [tIdx, step] = nudgeBtn.dataset.nudge.split(':');
-          nudgeLevel(Number(tIdx), Number(step));
-          return;
-        }
         const jumpBtn = e.target.closest('[data-jump]');
         if (jumpBtn) {
           const [tIdx, lIdx] = jumpBtn.dataset.jump.split(':');
           setLevelDirect(Number(tIdx), Number(lIdx));
-          return;
-        }
-        const dealerBtn = e.target.closest('[data-dealer]');
-        if (dealerBtn) {
-          toggleDealer(Number(dealerBtn.dataset.dealer));
           return;
         }
         const renameBtn = e.target.closest('[data-rename]');
