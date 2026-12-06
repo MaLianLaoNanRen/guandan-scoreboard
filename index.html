@@ -788,7 +788,7 @@
           <button type="button" id="mode4Btn" class="active">4人 2v2</button>
           <button type="button" id="mode2Btn">2人 1v1</button>
         </div>
-        <button type="button" class="pill-btn on" id="strictABtn" title="须己方坐庄打A赢才过A，打A连败3次退回2">严格过A</button>
+        <button type="button" class="pill-btn on" id="strictABtn" title="须实际打A并拿到双上或头游加三游；未过A保留A级">严格过A</button>
         <button type="button" class="pill-btn" id="wakeBtn" title="尝试保持屏幕常亮">常亮</button>
         <button type="button" class="pill-btn" id="refreshBtn" title="检查更新并刷新页面">🔄 刷新</button>
       </div>
@@ -942,59 +942,53 @@
         const oppIdx = teamIdx === 0 ? 1 : 0;
         const oppTeam = state.teams[oppIdx];
         const prevRank = LEVELS[winTeam.levelIdx];
-        const wasDealer = state.dealer === teamIdx || state.dealer === null;
+        const fourPlayer = state.mode === '4p';
+        const wasDealer = state.dealer === teamIdx;
+        const aFailsKey = fourPlayer ? 'aFails4p' : 'aFails2p';
 
         let extraNote = '';
         let passedA = false;
         let toastMsg = '';
         let blocked14 = false;
 
-        // 对手当前在 A 级且本局输掉：在严格过A模式下累计未过A次数（连输3次退回2）
-        if (oppTeam.levelIdx === 12 && state.strictA) {
-          oppTeam.aFails += 1;
-          if (oppTeam.aFails >= 3) {
-            oppTeam.levelIdx = 0;
-            oppTeam.aFails = 0;
-            extraNote = ` · 💥 ${teamName(oppTeam)}打A连败3次退回2`;
-            toastMsg = `${teamName(oppTeam)} 打A连败3次，已退回打 2`;
+        function noteFailedA(team) {
+          if (state.strictA) return;
+          team[aFailsKey] = (team[aFailsKey] || 0) + 1;
+          if (team[aFailsKey] === 3) {
+            team.levelIdx = 0;
+            team[aFailsKey] = 0;
+            toastMsg = `${teamName(team)} 三次未过A，退回打2`;
+            extraNote += ` · ${toastMsg}`;
           } else {
-            extraNote = ` · ⚠️ ${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3`;
+            extraNote += ` · ${teamName(team)} 未过A ${team[aFailsKey]}/3`;
           }
         }
 
+        if (state.dealer === oppIdx && oppTeam.levelIdx === 12) {
+          noteFailedA(oppTeam);
+        }
+
+
         // 己方原本就是 A 级
         if (winTeam.levelIdx === 12) {
-          if (!state.strictA) {
-            passedA = true;
-            winTeam.wins += 1;
-            winTeam.aFails = 0;
-            state.winner = teamIdx;
-          } else if (state.mode === '4p' && delta === 1) {
+          if (fourPlayer && delta === 1) {
             // 竞技规则：4人局打A获头游+末游不能过A
             blocked14 = true;
             state.dealer = teamIdx;
             if (wasDealer) {
-              winTeam.aFails += 1;
-              if (winTeam.aFails >= 3) {
-                winTeam.levelIdx = 0;
-                winTeam.aFails = 0;
-                extraNote += ` · 💥 头游+末游不可过A，连败3次退回2`;
-                toastMsg = `${teamName(winTeam)} 连续3次未过A，已退回打 2`;
-              } else {
-                extraNote += ` · ⚠️ 头游+末游不可过A (${winTeam.aFails}/3)`;
-                toastMsg = `打A时头游+末游不可过A，下局继续打 A`;
-              }
+              extraNote += ` · 头游+末游不可过A`;
+              noteFailedA(winTeam);
+              if (!toastMsg) toastMsg = `打A时头游+末游不可过A，下局继续打 A`;
             } else {
               extraNote += ` · 🎯 头游+末游不可过A，抢回打A庄位`;
             }
           } else if (wasDealer) {
             passedA = true;
             winTeam.wins += 1;
-            winTeam.aFails = 0;
+            winTeam[aFailsKey] = 0;
             state.winner = teamIdx;
           } else {
-            // 严格过A但本局打的是对方级牌：先抢回打A庄位
-            winTeam.aFails = 0;
+            // 这副不是己方的 A，先抢回打 A 的机会，不计为过 A 尝试。
             state.dealer = teamIdx;
             extraNote += ` · 🎯 抢回打A庄位，下局打A再赢过关`;
           }
@@ -1049,7 +1043,8 @@
             return `「${win}」双上（${opp}双下）：各进贡1张最大非配牌（头游收大、二游收小），各还1张 ≤10 的牌（全>10还最小）；进贡大者先出（同大由头游下家出）；合抓双大王抗贡，由头游先出。`;
           }
           const prefix = blocked14 ? `本局头游+末游未过A；` : '';
-          return `${prefix}「${opp}」单下：末游向「${win}」头游进贡1张最大非配牌，头游还1张 ≤10 的牌（全>10还最小）；末游先出；末游本人抓双大王抗贡，由头游先出。`;
+          const lastTeam = delta === 1 ? win : opp;
+          return `${prefix}「${lastTeam}」末游向「${win}」头游进贡1张最大非配牌，头游还1张 ≤10 的牌（全>10还最小）；末游先出；末游本人抓双大王抗贡，由头游先出。`;
         } else {
           if (delta === 3) return `「${opp}」大败：向「${win}」进贡2张（或约定1张）最大非配牌并还 ≤10 的牌；进贡方先出（双大王抗贡则赢家先出）。`;
           return `「${opp}」向「${win}」进贡1张最大非配牌并还 ≤10 的牌；进贡方先出（双大王抗贡则赢家先出）。`;
@@ -1060,7 +1055,7 @@
         pushUndo();
         const t = state.teams[teamIdx];
         t.levelIdx = Math.max(0, Math.min(12, t.levelIdx + step));
-        if (t.levelIdx < 12) t.aFails = 0;
+        if (t.levelIdx < 12) t.aFails2p = t.aFails4p = 0;
         if (state.winner !== null) state.winner = null;
         saveState();
         render();
@@ -1070,7 +1065,7 @@
         if (state.teams[teamIdx].levelIdx === idx) return;
         pushUndo();
         state.teams[teamIdx].levelIdx = idx;
-        if (idx < 12) state.teams[teamIdx].aFails = 0;
+        if (idx < 12) state.teams[teamIdx].aFails2p = state.teams[teamIdx].aFails4p = 0;
         if (state.winner !== null) state.winner = null;
         saveState();
         render();
@@ -1103,7 +1098,7 @@
         state.history = [];
         state.teams.forEach((t) => {
           t.levelIdx = 0;
-          t.aFails = 0;
+          t.aFails2p = t.aFails4p = 0;
           if (!keepWins) t.wins = 0;
         });
         if (!keepWins) state.undoStack = [];
@@ -1204,7 +1199,11 @@
         // 模式与开关按钮状态
         document.getElementById('mode4Btn').classList.toggle('active', state.mode === '4p');
         document.getElementById('mode2Btn').classList.toggle('active', state.mode === '2p');
-        document.getElementById('strictABtn').classList.toggle('on', state.strictA);
+        const strictABtn = document.getElementById('strictABtn');
+        strictABtn.classList.toggle('on', state.strictA);
+        strictABtn.title = state.strictA
+          ? (state.mode === '4p' ? '须实际打A且拿到双上或头游加三游；未过A保留A级' : '须实际打己方的A并先出完；未过A保留A级')
+          : '过A条件不变；三次未过A退回2';
 
         // 胜利横幅
         const vBanner = document.getElementById('victoryBanner');
@@ -1239,22 +1238,21 @@
           card.dataset.teamIdx = String(idx);
 
           const rank = LEVELS[team.levelIdx];
-          const aFailHtml = (team.levelIdx === 12 && state.strictA)
-            ? `<span class="a-fail-pill"> · A${team.aFails + 1} (失败${team.aFails}/3)</span>`
+          const aFails = state.mode === '4p' ? team.aFails4p : team.aFails2p;
+          const aFailHtml = team.levelIdx === 12 && !state.strictA
+            ? `<span class="a-fail-pill"> · 未过A ${Number(aFails) || 0}/3</span>`
             : '';
-          const isStrictAHere = team.levelIdx === 12 && state.strictA;
-          const willHoldDealer = state.dealer === idx || state.dealer === null;
+          const atA = team.levelIdx === 12;
+          const willHoldDealer = state.dealer === idx;
           const cardBtns = btnLabels.map((b) => {
             let subText = b.sub;
             const prefix = b.cards ? `${b.cards}·` : '';
-            if (isStrictAHere) {
+            if (atA) {
               if (state.mode === '4p' && b.delta === 1) {
                 subText = '不可过A';
               } else {
                 subText = willHoldDealer ? `${prefix}${b.cards ? '过A' : '过A获胜'}` : `${prefix}${b.cards ? '抢庄' : '抢回庄位'}`;
               }
-            } else if (team.levelIdx === 12 && !state.strictA) {
-              subText = `${prefix}${b.cards ? '过A' : '过A获胜'}`;
             }
             return { ...b, sub: subText };
           });
