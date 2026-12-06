@@ -943,7 +943,8 @@
         const oppTeam = state.teams[oppIdx];
         const prevRank = LEVELS[winTeam.levelIdx];
         const fourPlayer = state.mode === '4p';
-        const wasDealer = state.dealer === teamIdx || (!fourPlayer && state.dealer === null);
+        const wasDealer = state.dealer === teamIdx;
+        const aFailsKey = fourPlayer ? 'aFails4p' : 'aFails2p';
 
         let extraNote = '';
         let passedA = false;
@@ -952,42 +953,25 @@
 
         function noteFailedA(team) {
           if (state.strictA) return;
-          team.aFails4p = (team.aFails4p || 0) + 1;
-          if (team.aFails4p === 3) {
+          team[aFailsKey] = (team[aFailsKey] || 0) + 1;
+          if (team[aFailsKey] === 3) {
             team.levelIdx = 0;
-            team.aFails4p = 0;
+            team[aFailsKey] = 0;
             toastMsg = `${teamName(team)} 三次未过A，退回打2`;
             extraNote += ` · ${toastMsg}`;
           } else {
-            extraNote += ` · ${teamName(team)} 未过A ${team.aFails4p}/3`;
+            extraNote += ` · ${teamName(team)} 未过A ${team[aFailsKey]}/3`;
           }
         }
 
-        if (fourPlayer && state.dealer === oppIdx && oppTeam.levelIdx === 12) {
+        if (state.dealer === oppIdx && oppTeam.levelIdx === 12) {
           noteFailedA(oppTeam);
         }
 
-        // 双人模式保留原有的三次未过 A 退回 2。
-        if (state.mode === '2p' && oppTeam.levelIdx === 12 && state.strictA) {
-          oppTeam.aFails += 1;
-          if (oppTeam.aFails >= 3) {
-            oppTeam.levelIdx = 0;
-            oppTeam.aFails = 0;
-            extraNote = ` · 💥 ${teamName(oppTeam)}打A连败3次退回2`;
-            toastMsg = `${teamName(oppTeam)} 打A连败3次，已退回打 2`;
-          } else {
-            extraNote = ` · ⚠️ ${teamName(oppTeam)}打A失败 ${oppTeam.aFails}/3`;
-          }
-        }
 
         // 己方原本就是 A 级
         if (winTeam.levelIdx === 12) {
-          if (!fourPlayer && !state.strictA) {
-            passedA = true;
-            winTeam.wins += 1;
-            winTeam.aFails = 0;
-            state.winner = teamIdx;
-          } else if (fourPlayer && delta === 1) {
+          if (fourPlayer && delta === 1) {
             // 竞技规则：4人局打A获头游+末游不能过A
             blocked14 = true;
             state.dealer = teamIdx;
@@ -1001,12 +985,10 @@
           } else if (wasDealer) {
             passedA = true;
             winTeam.wins += 1;
-            if (fourPlayer) winTeam.aFails4p = 0;
-            else winTeam.aFails = 0;
+            winTeam[aFailsKey] = 0;
             state.winner = teamIdx;
           } else {
             // 这副不是己方的 A，先抢回打 A 的机会，不计为过 A 尝试。
-            if (!fourPlayer) winTeam.aFails = 0;
             state.dealer = teamIdx;
             extraNote += ` · 🎯 抢回打A庄位，下局打A再赢过关`;
           }
@@ -1073,7 +1055,7 @@
         pushUndo();
         const t = state.teams[teamIdx];
         t.levelIdx = Math.max(0, Math.min(12, t.levelIdx + step));
-        if (t.levelIdx < 12) t.aFails = t.aFails4p = 0;
+        if (t.levelIdx < 12) t.aFails2p = t.aFails4p = 0;
         if (state.winner !== null) state.winner = null;
         saveState();
         render();
@@ -1083,7 +1065,7 @@
         if (state.teams[teamIdx].levelIdx === idx) return;
         pushUndo();
         state.teams[teamIdx].levelIdx = idx;
-        if (idx < 12) state.teams[teamIdx].aFails = state.teams[teamIdx].aFails4p = 0;
+        if (idx < 12) state.teams[teamIdx].aFails2p = state.teams[teamIdx].aFails4p = 0;
         if (state.winner !== null) state.winner = null;
         saveState();
         render();
@@ -1116,7 +1098,7 @@
         state.history = [];
         state.teams.forEach((t) => {
           t.levelIdx = 0;
-          t.aFails = t.aFails4p = 0;
+          t.aFails2p = t.aFails4p = 0;
           if (!keepWins) t.wins = 0;
         });
         if (!keepWins) state.undoStack = [];
@@ -1219,9 +1201,9 @@
         document.getElementById('mode2Btn').classList.toggle('active', state.mode === '2p');
         const strictABtn = document.getElementById('strictABtn');
         strictABtn.classList.toggle('on', state.strictA);
-        strictABtn.title = state.mode === '4p'
-          ? (state.strictA ? '须实际打A且拿到双上或头游加三游；未过A保留A级' : '过A条件不变；三次未过A退回2')
-          : '须己方坐庄打A赢才过A，打A连败3次退回2';
+        strictABtn.title = state.strictA
+          ? (state.mode === '4p' ? '须实际打A且拿到双上或头游加三游；未过A保留A级' : '须实际打己方的A并先出完；未过A保留A级')
+          : '过A条件不变；三次未过A退回2';
 
         // 胜利横幅
         const vBanner = document.getElementById('victoryBanner');
@@ -1256,24 +1238,21 @@
           card.dataset.teamIdx = String(idx);
 
           const rank = LEVELS[team.levelIdx];
-          const aFailHtml = (state.mode === '2p' && team.levelIdx === 12 && state.strictA)
-            ? `<span class="a-fail-pill"> · A${team.aFails + 1} (失败${team.aFails}/3)</span>`
-            : (state.mode === '4p' && team.levelIdx === 12 && !state.strictA)
-              ? `<span class="a-fail-pill"> · 未过A ${Number(team.aFails4p) || 0}/3</span>`
-              : '';
-          const mustPlayOwnA = team.levelIdx === 12 && (state.mode === '4p' || state.strictA);
-          const willHoldDealer = state.dealer === idx || (state.mode === '2p' && state.dealer === null);
+          const aFails = state.mode === '4p' ? team.aFails4p : team.aFails2p;
+          const aFailHtml = team.levelIdx === 12 && !state.strictA
+            ? `<span class="a-fail-pill"> · 未过A ${Number(aFails) || 0}/3</span>`
+            : '';
+          const atA = team.levelIdx === 12;
+          const willHoldDealer = state.dealer === idx;
           const cardBtns = btnLabels.map((b) => {
             let subText = b.sub;
             const prefix = b.cards ? `${b.cards}·` : '';
-            if (mustPlayOwnA) {
+            if (atA) {
               if (state.mode === '4p' && b.delta === 1) {
                 subText = '不可过A';
               } else {
                 subText = willHoldDealer ? `${prefix}${b.cards ? '过A' : '过A获胜'}` : `${prefix}${b.cards ? '抢庄' : '抢回庄位'}`;
               }
-            } else if (team.levelIdx === 12 && !state.strictA) {
-              subText = `${prefix}${b.cards ? '过A' : '过A获胜'}`;
             }
             return { ...b, sub: subText };
           });
