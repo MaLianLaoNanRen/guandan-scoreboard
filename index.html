@@ -89,7 +89,7 @@
       height: 52px;
       padding: 0 12px;
       border-radius: 12px;
-      background: var(--gd-red-soft);
+      background: var(--muted, #f3f4f6);
       border: 1.5px solid var(--border, #e5e7eb);
       color: var(--gd-red);
       font-weight: 800;
@@ -97,8 +97,15 @@
       letter-spacing: -0.5px;
     }
 
-    .wild-card-badge[data-dealer-side="red"] { border-color: var(--gd-red); }
-    .wild-card-badge[data-dealer-side="blue"] { border-color: var(--gd-blue); }
+    .wild-card-badge[data-dealer-side="red"] {
+      background: var(--gd-red-soft);
+      border-color: var(--gd-red);
+    }
+
+    .wild-card-badge[data-dealer-side="blue"] {
+      background: var(--gd-blue-soft);
+      border-color: var(--gd-blue);
+    }
 
     .wild-meta {
       display: flex;
