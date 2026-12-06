@@ -788,7 +788,7 @@
           <button type="button" id="mode4Btn" class="active">4人 2v2</button>
           <button type="button" id="mode2Btn">2人 1v1</button>
         </div>
-        <button type="button" class="pill-btn on" id="strictABtn" title="须己方坐庄打A赢才过A，打A连败3次退回2">严格过A</button>
+        <button type="button" class="pill-btn on" id="strictABtn" title="须实际打A并拿到双上或头游加三游；未过A保留A级">严格过A</button>
         <button type="button" class="pill-btn" id="wakeBtn" title="尝试保持屏幕常亮">常亮</button>
         <button type="button" class="pill-btn" id="refreshBtn" title="检查更新并刷新页面">🔄 刷新</button>
       </div>
@@ -949,8 +949,8 @@
         let toastMsg = '';
         let blocked14 = false;
 
-        // 对手当前在 A 级且本局输掉：在严格过A模式下累计未过A次数（连输3次退回2）
-        if (oppTeam.levelIdx === 12 && state.strictA) {
+        // 双人模式保留原有的三次未过 A 退回 2。
+        if (state.mode === '2p' && oppTeam.levelIdx === 12 && state.strictA) {
           oppTeam.aFails += 1;
           if (oppTeam.aFails >= 3) {
             oppTeam.levelIdx = 0;
@@ -974,16 +974,8 @@
             blocked14 = true;
             state.dealer = teamIdx;
             if (wasDealer) {
-              winTeam.aFails += 1;
-              if (winTeam.aFails >= 3) {
-                winTeam.levelIdx = 0;
-                winTeam.aFails = 0;
-                extraNote += ` · 💥 头游+末游不可过A，连败3次退回2`;
-                toastMsg = `${teamName(winTeam)} 连续3次未过A，已退回打 2`;
-              } else {
-                extraNote += ` · ⚠️ 头游+末游不可过A (${winTeam.aFails}/3)`;
-                toastMsg = `打A时头游+末游不可过A，下局继续打 A`;
-              }
+              extraNote += ` · 头游+末游不可过A，保留A级`;
+              toastMsg = `打A时头游+末游不可过A，下局继续打 A`;
             } else {
               extraNote += ` · 🎯 头游+末游不可过A，抢回打A庄位`;
             }
@@ -1205,7 +1197,11 @@
         // 模式与开关按钮状态
         document.getElementById('mode4Btn').classList.toggle('active', state.mode === '4p');
         document.getElementById('mode2Btn').classList.toggle('active', state.mode === '2p');
-        document.getElementById('strictABtn').classList.toggle('on', state.strictA);
+        const strictABtn = document.getElementById('strictABtn');
+        strictABtn.classList.toggle('on', state.strictA);
+        strictABtn.title = state.mode === '4p'
+          ? '须实际打A并拿到双上或头游加三游；未过A保留A级'
+          : '须己方坐庄打A赢才过A，打A连败3次退回2';
 
         // 胜利横幅
         const vBanner = document.getElementById('victoryBanner');
@@ -1240,7 +1236,7 @@
           card.dataset.teamIdx = String(idx);
 
           const rank = LEVELS[team.levelIdx];
-          const aFailHtml = (team.levelIdx === 12 && state.strictA)
+          const aFailHtml = (state.mode === '2p' && team.levelIdx === 12 && state.strictA)
             ? `<span class="a-fail-pill"> · A${team.aFails + 1} (失败${team.aFails}/3)</span>`
             : '';
           const isStrictAHere = team.levelIdx === 12 && state.strictA;
