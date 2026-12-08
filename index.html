@@ -780,7 +780,7 @@
           <button type="button" id="mode2Btn">2人 1v1</button>
         </div>
         <button type="button" class="pill-btn on" id="strictABtn" title="须实际打A并拿到双上或头游加三游；未过A保留A级">严格过A</button>
-        <button type="button" class="pill-btn" id="wakeBtn" title="尝试保持屏幕常亮">常亮</button>
+        <button type="button" class="pill-btn" id="wakeBtn" aria-pressed="false" title="保持屏幕常亮">常亮</button>
         <button type="button" class="pill-btn" id="refreshBtn" title="检查更新并刷新页面">🔄 刷新</button>
       </div>
     </div>
@@ -902,7 +902,11 @@
 
       let state = loadState();
       let editingTeamIdx = null;
+      const WAKE_PREF_KEY = 'guandan-scoreboard:wake-enabled';
+      let wakeEnabled = true;
+      try { wakeEnabled = localStorage.getItem(WAKE_PREF_KEY) !== 'off'; } catch (e) {}
       let wakeLock = null;
+      let wakeRequest = null;
 
       function saveState() {
         try {
@@ -1131,29 +1135,54 @@
         toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
       }
 
-      async function toggleWakeLock() {
+      function renderWakeLock() {
         const btn = document.getElementById('wakeBtn');
+        const active = Boolean(wakeLock && !wakeLock.released);
+        btn.classList.toggle('on', active);
+        btn.setAttribute('aria-pressed', String(wakeEnabled));
+        btn.title = active ? '屏幕常亮已生效' : (wakeEnabled ? '已开启常亮设置，尚未生效' : '屏幕常亮已关闭');
+      }
+
+      async function syncWakeLock() {
+        if (!wakeEnabled || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+        if (wakeLock && !wakeLock.released) return;
+        if (wakeRequest) return wakeRequest;
+        wakeRequest = navigator.wakeLock.request('screen').then(async (lock) => {
+          if (!wakeEnabled || document.visibilityState !== 'visible') {
+            await lock.release();
+            return;
+          }
+          wakeLock = lock;
+          lock.addEventListener('release', () => {
+            if (wakeLock === lock) wakeLock = null;
+            renderWakeLock();
+          }, { once: true });
+          renderWakeLock();
+        }).catch(() => {
+          // 系统可因电量、页面不可见等原因拒绝；回到前台时再试。
+        }).finally(() => { wakeRequest = null; });
+        return wakeRequest;
+      }
+
+      async function toggleWakeLock() {
         if (!('wakeLock' in navigator)) {
           showToast('当前环境不支持防熄屏，可在系统设置调长锁定时间');
           return;
         }
-        if (wakeLock) {
-          try { await wakeLock.release(); } catch (e) {}
+        wakeEnabled = !wakeEnabled;
+        try { localStorage.setItem(WAKE_PREF_KEY, wakeEnabled ? 'on' : 'off'); } catch (e) {}
+        if (!wakeEnabled) {
+          const lock = wakeLock;
           wakeLock = null;
-          btn.classList.remove('on');
-          showToast('已关闭屏幕常亮');
+          renderWakeLock();
+          if (lock) await lock.release().catch(() => {});
+          if (!wakeEnabled) showToast('已关闭屏幕常亮');
           return;
         }
-        try {
-          wakeLock = await navigator.wakeLock.request('screen');
-          btn.classList.add('on');
-          showToast('已开启屏幕常亮');
-          wakeLock.addEventListener('release', () => {
-            wakeLock = null;
-            btn.classList.remove('on');
-          });
-        } catch (e) {
-          showToast('未能开启常亮（可能受低电量模式或嵌入视图限制）');
+        renderWakeLock();
+        await syncWakeLock();
+        if (wakeEnabled) {
+          showToast(wakeLock && !wakeLock.released ? '已开启屏幕常亮' : '常亮暂未生效（可能受低电量模式或嵌入视图限制）');
         }
       }
 
@@ -1425,6 +1454,10 @@
         render();
       });
       document.getElementById('wakeBtn').addEventListener('click', toggleWakeLock);
+      document.addEventListener('visibilitychange', syncWakeLock);
+      window.addEventListener('pageshow', syncWakeLock);
+      renderWakeLock();
+      syncWakeLock();
 
       async function forceRefresh() {
         const btn = document.getElementById('refreshBtn');
