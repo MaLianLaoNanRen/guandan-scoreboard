@@ -343,12 +343,24 @@
     }
 
     .win-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 32px;
+      font-family: inherit;
       font-size: 13px;
       font-weight: 700;
       padding: 5px 10px;
+      border: 1px dashed var(--border, #d1d5db);
       border-radius: 999px;
       background: var(--muted, #f3f4f6);
       color: var(--muted-foreground, #4b5563);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .win-badge:hover {
+      background: var(--accent, #e5e7eb);
     }
 
     .dealer-badge {
@@ -689,7 +701,7 @@
       padding: 12px 0;
     }
 
-    /* 队名编辑弹窗 */
+    /* 编辑弹窗 */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -713,6 +725,17 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+
+    .wins-dialog {
+      width: min(340px, calc(100% - 32px));
+      padding: 0;
+      border: 0;
+      border-radius: 16px;
+    }
+
+    .wins-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.45);
     }
 
     .modal-title {
@@ -830,6 +853,16 @@
       </div>
     </div>
   </div>
+  <dialog class="wins-dialog" id="winsDialog" aria-labelledby="winsTitle">
+    <form class="modal-card" id="winsForm" method="dialog" novalidate>
+      <label class="modal-title" id="winsTitle" for="winsInput">修改胜轮数</label>
+      <input type="text" class="modal-input" id="winsInput" inputmode="numeric" autocomplete="off" required autofocus />
+      <div class="modal-btns">
+        <button type="button" class="pill-btn" id="cancelWinsBtn">取消</button>
+        <button type="submit" class="pill-btn on">保存</button>
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1126,6 +1159,46 @@
         closeNameModal();
       }
 
+      const winsDialog = document.getElementById('winsDialog');
+      const winsForm = document.getElementById('winsForm');
+      const winsInput = document.getElementById('winsInput');
+
+      function openWinsDialog(teamIdx) {
+        const team = state.teams[teamIdx];
+        winsForm.dataset.teamIdx = String(teamIdx);
+        document.getElementById('winsTitle').textContent = `修改${team.label}胜轮数`;
+        winsInput.value = team.wins;
+        winsInput.setCustomValidity('');
+        winsDialog.showModal();
+        winsInput.select();
+      }
+
+      winsInput.addEventListener('input', () => winsInput.setCustomValidity(''));
+      document.getElementById('cancelWinsBtn').addEventListener('click', () => winsDialog.close());
+      winsDialog.addEventListener('click', (e) => {
+        if (e.target === winsDialog) winsDialog.close();
+      });
+      winsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const value = winsInput.value.trim();
+        const wins = Number(value);
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(wins)) {
+          winsInput.setCustomValidity('请输入有效的非负整数');
+          winsInput.reportValidity();
+          return;
+        }
+
+        const teamIdx = Number(winsForm.dataset.teamIdx);
+        const team = state.teams[teamIdx];
+        winsDialog.close();
+        if (team.wins === wins) return;
+        pushUndo();
+        team.wins = wins;
+        saveState();
+        render();
+        gridEl.querySelector(`[data-edit-wins="${teamIdx}"]`).focus({ preventScroll: true });
+      });
+
       let toastTimer = null;
       function showToast(msg) {
         const el = document.getElementById('toast');
@@ -1283,7 +1356,10 @@
                 </button>
               </div>
               <div class="team-badges">
-                <span class="win-badge">胜 ${team.wins} 轮</span>
+                <button type="button" class="win-badge" data-edit-wins="${idx}" aria-haspopup="dialog"
+                  aria-label="${escapeHtml(team.label)}胜 ${team.wins} 轮，修改胜轮数" title="修改胜轮数">
+                  胜 ${team.wins} 轮 <span class="edit-pen" aria-hidden="true">✎</span>
+                </button>
                 ${isDealer ? '<span class="dealer-badge">★ 坐庄</span>' : ''}
               </div>
             </div>
@@ -1438,6 +1514,11 @@
         if (jumpBtn) {
           const [tIdx, lIdx] = jumpBtn.dataset.jump.split(':');
           setLevelDirect(Number(tIdx), Number(lIdx));
+          return;
+        }
+        const editWinsBtn = e.target.closest('[data-edit-wins]');
+        if (editWinsBtn) {
+          openWinsDialog(Number(editWinsBtn.dataset.editWins));
           return;
         }
         const renameBtn = e.target.closest('[data-rename]');
