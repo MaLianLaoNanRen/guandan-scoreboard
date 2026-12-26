@@ -178,7 +178,7 @@
       color: var(--gd-gold);
     }
 
-    .pill-btn:active, .action-btn:active, .rank-chip:active {
+    .pill-btn:active, .action-btn:active {
       transform: scale(0.96);
     }
 
@@ -455,7 +455,10 @@
       height: 34px;
       padding: 0;
       border-radius: 7px;
-      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: default;
     }
 
     .team-0 .rank-chip.passed {
@@ -868,23 +871,24 @@
   <script>
     (function () {
       const LEVELS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-      const STORAGE_KEY = 'guandan_scoreboard_v1';
+      const LEGACY_STORAGE_KEY = 'guandan_scoreboard_v1';
+      const STORAGE_KEY = 'guandan_scoreboard_v2';
 
       function teamName(team) {
         return team.note ? `${team.label} (${team.note})` : team.label;
       }
 
-      function defaultState() {
+      function defaultState(mode = '4p') {
         return {
-          mode: '4p',
+          mode,
           strictA: true,
           order: [0, 1],
           dealer: null, // 0 | 1 | null
           winner: null, // 0 | 1 | null
           tribute: '首局随机或抓特定牌先出，无进贡。',
           teams: [
-            { label: '红方', note: '我方', levelIdx: 0, wins: 0, aFails: 0 },
-            { label: '蓝方', note: '对方', levelIdx: 0, wins: 0, aFails: 0 }
+            { label: '红方', note: mode === '2p' ? '玩家 A' : '我方', levelIdx: 0, wins: 0, aFails: 0 },
+            { label: '蓝方', note: mode === '2p' ? '玩家 B' : '对方', levelIdx: 0, wins: 0, aFails: 0 }
           ],
           history: [],
           undoStack: []
@@ -915,25 +919,65 @@
         };
       }
 
-      function loadState() {
+      function normalizeState(parsed, mode) {
+        if (!parsed || !Array.isArray(parsed.teams) || parsed.teams.length !== 2) return defaultState(mode);
+        const merged = Object.assign(defaultState(mode), parsed, { mode });
+        merged.teams = merged.teams.map((t, idx) => migrateTeam(t, idx));
+        if (!Array.isArray(merged.order) || merged.order.length !== 2 ||
+            !merged.order.includes(0) || !merged.order.includes(1)) {
+          merged.order = [0, 1];
+        }
+        if (!Array.isArray(merged.history)) merged.history = [];
+        if (!Array.isArray(merged.undoStack)) merged.undoStack = [];
+        return merged;
+      }
+
+      function defaultStore() {
+        return { activeMode: '4p', modes: { '4p': defaultState('4p'), '2p': defaultState('2p') } };
+      }
+
+      function loadStore() {
+        const result = defaultStore();
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return defaultState();
-          const parsed = JSON.parse(raw);
-          if (!parsed || !Array.isArray(parsed.teams) || parsed.teams.length !== 2) return defaultState();
-          const merged = Object.assign(defaultState(), parsed);
-          merged.teams = merged.teams.map((t, idx) => migrateTeam(t, idx));
-          if (!Array.isArray(merged.order) || merged.order.length !== 2 ||
-              !merged.order.includes(0) || !merged.order.includes(1)) {
-            merged.order = [0, 1];
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.modes) {
+              result.activeMode = parsed.activeMode === '2p' ? '2p' : '4p';
+              for (const mode of ['4p', '2p']) {
+                result.modes[mode] = normalizeState(parsed.modes[mode], mode);
+              }
+              return result;
+            }
           }
-          return merged;
+          // 旧版只有一份共享存档，仅迁入对应玩法，另一玩法从头开始。
+          // 保留旧存档，不删除、不复制累计比分到另一玩法。
+          const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (!legacyRaw) return result;
+          const legacy = JSON.parse(legacyRaw);
+          if (!legacy || !Array.isArray(legacy.teams) || legacy.teams.length !== 2) return result;
+          let mode = legacy.mode === '2p' ? '2p' : '4p';
+          // 若曾切换玩法但没有继续记分，用明确的历史胜局类型识别。
+          const history = Array.isArray(legacy.history) ? legacy.history : [];
+          const recordedModes = new Set(history.map((item) => {
+            const text = String(item && item.text || '');
+            if (/(?:🚀大胜|⚡中胜|👍小胜)/.test(text)) return '2p';
+            if (/(?:🚀双上|⚡头游\+三游|👍头游\+末游)/.test(text)) return '4p';
+            return null;
+          }));
+          if (recordedModes.size === 1 && !recordedModes.has(null)) {
+            mode = [...recordedModes][0];
+          }
+          result.activeMode = mode;
+          result.modes[mode] = normalizeState(legacy, mode);
+          return result;
         } catch (e) {
-          return defaultState();
+          return result;
         }
       }
 
-      let state = loadState();
+      let store = loadStore();
+      let state = store.modes[store.activeMode];
       let editingTeamIdx = null;
       const WAKE_PREF_KEY = 'guandan-scoreboard:wake-enabled';
       let wakeEnabled = true;
@@ -943,7 +987,9 @@
 
       function saveState() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          store.activeMode = state.mode;
+          store.modes[state.mode] = state;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
         } catch (e) {}
       }
 
@@ -1079,17 +1125,6 @@
         }
       }
 
-      function setLevelDirect(teamIdx, idx) {
-        if (state.teams[teamIdx].levelIdx === idx) return;
-        pushUndo();
-        state.teams[teamIdx].levelIdx = idx;
-        if (idx < 12) state.teams[teamIdx].aFails2p = state.teams[teamIdx].aFails4p = 0;
-        if (state.winner !== null) state.winner = null;
-        saveState();
-        render();
-      }
-
-
       function undo() {
         if (!state.undoStack.length) return;
         const snap = JSON.parse(state.undoStack.pop());
@@ -1119,15 +1154,19 @@
       }
 
       function switchMode(mode) {
-        if (state.mode === mode) return;
-        state.mode = mode;
-        if (mode === '2p' && state.teams[0].note === '我方' && state.teams[1].note === '对方') {
-          state.teams[0].note = '玩家 A';
-          state.teams[1].note = '玩家 B';
-        } else if (mode === '4p' && state.teams[0].note === '玩家 A' && state.teams[1].note === '玩家 B') {
-          state.teams[0].note = '我方';
-          state.teams[1].note = '对方';
+        if (state.mode === mode || !store.modes[mode]) return;
+        closeNameModal();
+        if (winsDialog.open) winsDialog.close();
+        cancelRoundConfirmations.forEach((cancel) => cancel());
+        if (dragSession) {
+          const { card, otherCard, captureTarget, pointerId } = dragSession;
+          dragSession = null;
+          try { captureTarget.releasePointerCapture(pointerId); } catch (err) {}
+          card.classList.remove('dragging');
+          otherCard.classList.remove('drop-target');
+          card.style.transform = '';
         }
+        state = store.modes[mode];
         saveState();
         render();
       }
@@ -1374,7 +1413,7 @@
             <div class="rank-strip">
               ${LEVELS.map((lv, lIdx) => {
                 const cls = lIdx === team.levelIdx ? 'current' : (lIdx < team.levelIdx ? 'passed' : '');
-                return `<button type="button" class="rank-chip ${cls}" data-jump="${idx}:${lIdx}">${lv}</button>`;
+                return `<span class="rank-chip ${cls}"${lIdx === team.levelIdx ? ' aria-current="step"' : ''}>${lv}</span>`;
               }).join('')}
             </div>
 
@@ -1510,12 +1549,6 @@
           recordWin(Number(tIdx), Number(delta), label);
           return;
         }
-        const jumpBtn = e.target.closest('[data-jump]');
-        if (jumpBtn) {
-          const [tIdx, lIdx] = jumpBtn.dataset.jump.split(':');
-          setLevelDirect(Number(tIdx), Number(lIdx));
-          return;
-        }
         const editWinsBtn = e.target.closest('[data-edit-wins]');
         if (editWinsBtn) {
           openWinsDialog(Number(editWinsBtn.dataset.editWins));
@@ -1577,22 +1610,24 @@
       document.getElementById('undoBtn').addEventListener('click', undo);
       document.getElementById('nextMatchBtn').addEventListener('click', () => startNextRound(true));
 
+      const cancelRoundConfirmations = [];
       function armTwoTap(btn, defaultLabel, confirmLabel, onConfirm) {
         let armed = false;
         let timer = null;
+        const cancel = () => {
+          armed = false;
+          clearTimeout(timer);
+          btn.textContent = defaultLabel;
+        };
+        cancelRoundConfirmations.push(cancel);
         btn.addEventListener('click', () => {
           if (!armed) {
             armed = true;
             btn.textContent = confirmLabel;
             clearTimeout(timer);
-            timer = setTimeout(() => {
-              armed = false;
-              btn.textContent = defaultLabel;
-            }, 3000);
+            timer = setTimeout(cancel, 3000);
           } else {
-            armed = false;
-            clearTimeout(timer);
-            btn.textContent = defaultLabel;
+            cancel();
             onConfirm();
           }
         });
@@ -1604,7 +1639,7 @@
       });
       armTwoTap(document.getElementById('resetAllBtn'), '全部清零', '确认清零?', () => {
         startNextRound(false);
-        showToast('已全部清零');
+        showToast('当前玩法已全部清零');
       });
 
       document.getElementById('cancelNameBtn').addEventListener('click', closeNameModal);
@@ -1616,6 +1651,7 @@
         if (e.target.id === 'nameModal') closeNameModal();
       });
 
+      saveState();
       render();
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
